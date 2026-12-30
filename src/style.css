@@ -1,0 +1,16 @@
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:#0b0f14;font-family:system-ui,sans-serif;color:#fff;touch-action:none;user-select:none}
+canvas{display:block}
+#loading{position:fixed;inset:0;display:grid;place-content:center;text-align:center;gap:12px;background:#0b0f14;z-index:10}
+#loading h1{font-size:44px;font-weight:900;letter-spacing:2px}
+#loading h1 span{color:#3ddc84}
+#loading p{opacity:.7}
+#hud{position:fixed;right:20px;bottom:20px;text-align:right;text-shadow:0 2px 6px #000}
+#speed b{font-size:56px;font-weight:900}
+#speed small{display:block;opacity:.8}
+#dist{opacity:.8;margin-top:4px}
+#touch .pad{position:fixed;bottom:24px;display:flex;gap:14px}
+#touch .left{left:20px}
+#touch .right{right:20px;bottom:150px}
+#touch button{width:76px;height:76px;border-radius:50%;border:2px solid #fff6;background:#0007;color:#fff;font-size:28px}
+#touch button.on{background:#3ddc84aa}

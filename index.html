@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Qashqadaryo Drive — Qarshi ko'chalarida haydash</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="loading"><h1>QASHQADARYO <span>DRIVE</span></h1><p id="loadText">Qarshi xaritasi yuklanmoqda…</p></div>
+  <div id="hud" hidden>
+    <div id="speed"><b id="kmh">0</b><small>km/soat</small></div>
+    <div id="dist">0,00 km</div>
+  </div>
+  <div id="touch" hidden>
+    <div class="pad left"><button data-k="left">◀</button><button data-k="right">▶</button></div>
+    <div class="pad right"><button data-k="brake">▼</button><button data-k="gas">▲</button></div>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
