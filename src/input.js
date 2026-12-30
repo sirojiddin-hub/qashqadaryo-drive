@@ -1,7 +1,7 @@
 // Klaviatura (WASD / strelkalar) va telefon tugmalari
 export function createInput() {
-  const s = { gas: false, brake: false, left: false, right: false };
-  const map = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'brake' };
+  const s = { gas: false, brake: false, left: false, right: false, handbrake: false };
+  const map = { KeyW: 'gas', ArrowUp: 'gas', KeyS: 'brake', ArrowDown: 'brake', KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right', Space: 'handbrake' };
   addEventListener('keydown', (e) => { if (map[e.code]) { s[map[e.code]] = true; e.preventDefault(); } });
   addEventListener('keyup', (e) => { if (map[e.code]) s[map[e.code]] = false; });
 

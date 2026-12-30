@@ -5,12 +5,32 @@ canvas{display:block}
 #loading h1{font-size:44px;font-weight:900;letter-spacing:2px}
 #loading h1 span{color:#3ddc84}
 #loading p{opacity:.7}
-#hud{position:fixed;right:20px;bottom:20px;text-align:right;text-shadow:0 2px 6px #000}
-#speed b{font-size:56px;font-weight:900}
-#speed small{display:block;opacity:.8}
-#dist{opacity:.8;margin-top:4px}
+#hud{position:fixed;inset:0;pointer-events:none}
 #touch .pad{position:fixed;bottom:24px;display:flex;gap:14px}
 #touch .left{left:20px}
 #touch .right{right:20px;bottom:150px}
 #touch button{width:76px;height:76px;border-radius:50%;border:2px solid #fff6;background:#0007;color:#fff;font-size:28px}
 #touch button.on{background:#3ddc84aa}
+
+#creditsBtn{position:fixed;left:12px;bottom:10px;background:#0006;color:#fffa;border:1px solid #fff3;border-radius:6px;padding:4px 10px;font-size:12px;cursor:pointer}
+#credits{position:fixed;inset:0;background:#000a;display:grid;place-items:center;z-index:20}
+#credits .box{background:#141a22;border:1px solid #fff2;border-radius:14px;padding:24px 28px;max-width:460px;line-height:1.6}
+#credits h2{margin-bottom:10px}#credits ul{margin:6px 0 16px 18px}#credits a{color:#3ddc84}
+#credits button{background:#3ddc84;color:#000;border:0;border-radius:8px;padding:8px 18px;font-weight:700;cursor:pointer}
+#credits[hidden],#hud[hidden],#touch[hidden]{display:none}
+
+#minimap{position:absolute;left:16px;top:16px;width:200px;height:200px;filter:drop-shadow(0 4px 10px #0008)}
+#pauseBtn{position:absolute;right:16px;top:16px;width:44px;height:44px;border-radius:50%;border:1px solid #fff3;background:#0009;color:#fff;font-size:14px;cursor:pointer;pointer-events:auto}
+#speedBox{position:absolute;right:16px;bottom:16px;text-align:center;filter:drop-shadow(0 4px 10px #0008)}
+#speedBox #dist{font-size:12px;opacity:.85;margin-top:-6px;text-shadow:0 1px 4px #000}
+#keys{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);font-size:12px;opacity:.6;text-shadow:0 1px 4px #000;white-space:nowrap}
+#creditsBtn{display:none}
+#pause{position:fixed;inset:0;background:#0008;backdrop-filter:blur(6px);display:grid;place-items:center;z-index:15}
+#pause[hidden]{display:none}
+#pause .box{background:#141a22;border:1px solid #fff2;border-radius:18px;padding:28px;width:340px;text-align:center;display:grid;gap:10px}
+#pause small{color:#3ddc84;font-weight:800;letter-spacing:1px;font-size:11px}
+#pause h2{font-size:34px;font-weight:900;font-style:italic}
+#pause p{margin-bottom:6px}
+#pause button{padding:12px;border-radius:10px;border:1px solid #fff3;background:transparent;color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+#pause button:hover{background:#fff1}
+#pause button.primary{background:#3ddc84;color:#000;border:0}

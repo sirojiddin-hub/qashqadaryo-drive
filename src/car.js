@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ROAD_Y } from './city.js';
 
 // Oddiy oq "Nexia uslubidagi" sedan — keyinchalik GLB model bilan almashtiriladi
 export function createCarMesh(color = 0xf2f2f2) {
@@ -47,7 +48,11 @@ export class CarPhysics {
 
   update(dt, input, collide) {
     // Gaz / tormoz / orqaga
-    if (input.gas) this.speed += this.accel * dt * (1 - this.speed / this.maxSpeed);
+    if (input.handbrake) {
+      // Qo'l tormozi: kuchli sekinlashish, 0 dan o'tib orqaga ketmaydi
+      const d = 14 * dt; // ~1,4 g — 70 km/soatdan ~1,5 soniyada to'xtaydi
+      this.speed = Math.abs(this.speed) <= d ? 0 : this.speed - Math.sign(this.speed) * d;
+    } else if (input.gas) this.speed += this.accel * dt * (1 - this.speed / this.maxSpeed);
     else if (input.brake) this.speed -= (this.speed > 0 ? this.brake : this.accel * 0.6) * dt;
     else this.speed -= Math.sign(this.speed) * Math.min(Math.abs(this.speed), (2 + this.drag * Math.abs(this.speed)) * dt);
     this.speed = Math.max(-8, Math.min(this.maxSpeed, this.speed));
@@ -72,10 +77,10 @@ export class CarPhysics {
   }
 
   apply(mesh, dt) {
-    mesh.position.set(this.x, 0, this.z);
+    mesh.position.set(this.x, ROAD_Y + 0.005, this.z);
     mesh.rotation.y = this.heading;
     for (const wh of mesh.userData.wheels) {
-      wh.w.rotation.x -= (this.speed / 0.33) * dt;
+      wh.w.rotation.x -= (this.speed / (wh.radius || 0.33)) * dt;
       if (wh.front) wh.pivot.rotation.y = this.steer;
     }
   }

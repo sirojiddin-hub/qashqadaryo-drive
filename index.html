@@ -9,8 +9,31 @@
 <body>
   <div id="loading"><h1>QASHQADARYO <span>DRIVE</span></h1><p id="loadText">Qarshi xaritasi yuklanmoqda…</p></div>
   <div id="hud" hidden>
-    <div id="speed"><b id="kmh">0</b><small>km/soat</small></div>
-    <div id="dist">0,00 km</div>
+    <canvas id="minimap" width="200" height="200"></canvas>
+    <button id="pauseBtn" title="Pauza (Esc)">❚❚</button>
+    <div id="speedBox"><canvas id="speedo" width="190" height="190"></canvas><div id="dist">0,00 km</div></div>
+    <div id="keys">W/S — gaz/tormoz · A/D — rul · Space — qo'l tormozi · Esc — pauza</div>
+  </div>
+  <div id="pause" hidden>
+    <div class="box">
+      <small>QASHQADARYO DRIVE · ERKIN HAYDASH</small>
+      <h2>PAUZA</h2>
+      <p id="pauseDist">0,00 km</p>
+      <button id="resumeBtn" class="primary">Davom etish</button>
+      <button id="restartBtn">Qaytadan</button>
+      <button id="pauseCredits">Mualliflar</button>
+    </div>
+  </div>
+  <button id="creditsBtn">Mualliflar</button>
+  <div id="credits" hidden>
+    <div class="box">
+      <h2>Mualliflar</h2>
+      <p>Xarita: © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> hissadorlari (ODbL)</p>
+      <p>3D modellar (CC BY 4.0):</p>
+      <ul id="creditList"></ul>
+      <p>Daraxtlar, butalar, odamlar: <a href="https://quaternius.com" target="_blank">Quaternius</a> (CC0). Osmon: <a href="https://polyhaven.com" target="_blank">Poly Haven</a> (CC0).</p>
+      <button id="creditsClose">Yopish</button>
+    </div>
   </div>
   <div id="touch" hidden>
     <div class="pad left"><button data-k="left">◀</button><button data-k="right">▶</button></div>
