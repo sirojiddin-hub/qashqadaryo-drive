@@ -191,7 +191,7 @@ export function createHud(roadLines, onRestart) {
   let mmTimer = 0, nav = null, carRef = null;
   // Shikast ko'rsatkichi: bosilsa yoki R — ta'mirlanadi
   const dmg = $('damage');
-  const repair = () => { if (carRef) carRef.damage = 0; dmg.hidden = true; };
+  const repair = () => { if (carRef) { carRef.damage = 0; carRef.onRepair?.(); } dmg.hidden = true; };
   dmg.onclick = repair;
   addEventListener('keydown', (e) => { if (e.code === 'KeyR' && !e.repeat && !paused) repair(); });
   return {

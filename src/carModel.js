@@ -219,6 +219,7 @@ function addPlates(root, model) {
     m.position.set(0, y, p.z + dir * 0.012);
     if (dir < 0) m.rotation.y = Math.PI;
     m.userData.isGlow = true; // raycast/chiroq hisobiga kirmasin
+    m.userData.plate = true;  // lekin zarbada bamper bilan birga eziladi
     root.add(m);
   }
 }

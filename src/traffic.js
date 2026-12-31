@@ -10,6 +10,8 @@ const MODELS = ['cobalt', 'gentra', 'nexia2', 'damas', 'damas2', 'malibu2023', '
 const COUNT = 28;
 const SPAWN_MIN = 70, SPAWN_MAX = 260, DESPAWN = 320;
 
+// zarba yo'nalishi mashinaning mahalliy koordinatasida (kuzov ezilishi uchun): d = -n, lx = d·o'ng, lz = -d·old
+const hitLocal = (p, nx, nz) => { const sh = Math.sin(p.heading), ch = Math.cos(p.heading); p.hitLocal = [-nx * ch + nz * sh, -nx * sh - nz * ch]; };
 export function buildRoadGraph(roadLines) {
   const nodes = new Map();
   const key = ([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`;
@@ -179,7 +181,7 @@ export async function createTraffic(scene, roadLines, night = false, signalPts =
             const fresh = !(v.touch > 0);
             v.touch = 0.6;
             if (fresh) {
-              if (rel > 3) player.hit = Math.max(player.hit || 0, rel);
+              if (rel > 3) { player.hit = Math.max(player.hit || 0, rel); hitLocal(player, hit.nx, hit.nz); }
               player.speed *= fwd > 0.7 ? (rel > 4 ? -0.25 : 0) : 0.85;
               v.stun = fwd > 0.7 ? 1.5 : 0.5;
               v.speed *= fwd > 0.7 ? 0 : 0.5;

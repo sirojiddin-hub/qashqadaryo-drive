@@ -98,8 +98,10 @@ export class CarPhysics {
 
     // To'qnashuv: mashinaning old va orqa nuqtalari
     const fx = Math.sin(this.heading) * 2.1, fz = Math.cos(this.heading) * 2.1;
-    if (collide(this.x - fx, this.z - fz) || collide(this.x + fx, this.z + fz)) {
+    const hitF = collide(this.x - fx, this.z - fz);
+    if (hitF || collide(this.x + fx, this.z + fz)) {
       this.x = x0; this.z = z0;
+      this.hitLocal = [(Math.random() - 0.5) * 0.6, hitF ? -1 : 1]; // mahalliy: -z old, +x o'ng
       const s = Math.abs(this.speed);
       if (s > 6) { this.hit = s; this.speed = this.speed * -0.15; this.recoil = 0.6; } else this.speed = 0;
       this.vx *= 0.5; this.vz *= 0.5; this.r *= 0.3;

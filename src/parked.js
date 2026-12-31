@@ -8,6 +8,8 @@ const MODELS = ['nexia2', 'cobalt', 'spark', 'gentra', 'matiz', 'damas', 'malibu
 const TYPES = new Set(['residential', 'unclassified', 'tertiary', 'secondary', 'living_street']);
 const POOL = 16, RANGE = 170;
 
+// zarba yo'nalishi mashinaning mahalliy koordinatasida (kuzov ezilishi uchun): d = -n, lx = d·o'ng, lz = -d·old
+const hitLocal = (p, nx, nz) => { const sh = Math.sin(p.heading), ch = Math.cos(p.heading); p.hitLocal = [-nx * ch + nz * sh, -nx * sh - nz * ch]; };
 export async function createParked(scene, roadLines, onRoad, collide) {
   let seed = 23;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -108,7 +110,7 @@ export async function createParked(scene, roadLines, onRoad, collide) {
         const fresh = !(v.touch > 0);
         v.touch = 0.6;
         const sp = Math.abs(player.speed);
-        if (fresh && sp > 6) { player.hit = sp; player.speed *= fwd > 0.7 ? -0.15 : 0.7; player.recoil = 0.6; }
+        if (fresh && sp > 6) { player.hit = sp; hitLocal(player, hit.nx, hit.nz); player.speed *= fwd > 0.7 ? -0.15 : 0.7; player.recoil = 0.6; }
         else if (fwd > 0.7) player.speed *= 0.3;
         else player.speed *= 0.9;
       }

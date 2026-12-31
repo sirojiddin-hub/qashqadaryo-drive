@@ -14,6 +14,7 @@ import { createTraffic } from './traffic.js';
 import { createPedestrians } from './pedestrians.js';
 import { createParked } from './parked.js';
 import { addFurniture } from './furniture.js';
+import { createDeformer } from './deform.js';
 import { createNav } from './nav.js';
 import { EXRLoader } from 'three/examples/jsm/loaders/EXRLoader.js';
 
@@ -84,6 +85,8 @@ try {
   { const s = new THREE.Box3().setFromObject(carMesh).getSize(new THREE.Vector3()); car.halfW = s.x / 2; car.halfL = s.z / 2; }
   const input = createInput();
   const lights = addCarLights(carMesh, { player: true });
+  const deformer = createDeformer(carMesh);
+  car.onRepair = () => deformer.repair();
   const skid = createSkid(scene);
   const sound = createSound();
   let steerHold = 0; // pavorot rul qaytgach o'zi o'chadi
@@ -92,13 +95,13 @@ try {
   const furniture = await addFurniture(scene, city.roadLines, city.collide, city.props.onRoad, city.props.lamps).catch((e) => (console.warn('Jihozlar', e), { benches: [] }));
   const peds = await createPedestrians(scene, city.roadLines, city.collide, furniture.benches).catch((e) => (console.warn('Piyodalar', e), null));
   const parked = await createParked(scene, city.roadLines, city.props.onRoad, city.collide).catch((e) => (console.warn('Parked', e), null));
-  if (import.meta.env.DEV) Object.assign(window, { car, city, carMesh, traffic, peds, camera, renderer, scene, THREE, input, sound, skid, nature, parked });
+  if (import.meta.env.DEV) Object.assign(window, { car, city, carMesh, deformer, traffic, peds, camera, renderer, scene, THREE, input, sound, skid, nature, parked });
 
   $('loading').remove();
   $('hud').hidden = false;
   if (matchMedia('(pointer: coarse)').matches) $('touch').hidden = false;
 
-  const restart = () => Object.assign(car, { damage: 0, x: city.start.x, z: city.start.z, heading: city.start.heading, velHeading: city.start.heading, slip: 0, drift: 0, grip: 1, speed: 0, steer: 0, r: 0, vx: 0, vz: 0, gear: 1 });
+  const restart = () => (car.onRepair?.(), Object.assign(car, { damage: 0, x: city.start.x, z: city.start.z, heading: city.start.heading, velHeading: city.start.heading, slip: 0, drift: 0, grip: 1, speed: 0, steer: 0, r: 0, vx: 0, vz: 0, gear: 1 }));
   const hud = createHud(city.roadLines, restart);
   // Kamera mashinaga yaqinroq (mashina ekranda kattaroq ko'rinadi)
   const CAM_DIST = 6.3, CAM_H = 2.0;
@@ -139,7 +142,7 @@ try {
     // Shikast: har sezilarli zarba foiz qo'shadi; kuchli zarbadan keyin avariya chiroqlari o'zi yonadi (Toshkent Drive'dagidek)
     if (car.hit > 0) {
       const add = Math.max(0, car.hit - 4) * 1.1;
-      if (add > 0) { car.damage = Math.min(100, (car.damage || 0) + add); hud.showDamage(car.damage); }
+      if (add > 0) { car.damage = Math.min(100, (car.damage || 0) + add); hud.showDamage(car.damage); const [lx, lz] = car.hitLocal || [0, -1]; deformer.hit(lx, lz, car.hit); }
       if (car.hit > 10) input.hazard = true;
     }
     sound.update(dt, car, input);
