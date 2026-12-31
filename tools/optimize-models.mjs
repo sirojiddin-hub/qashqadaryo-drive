@@ -38,6 +38,12 @@ const INTERIOR = /(interior|seat|steering|dash|pedal|engine|salon|belt|mirror_in
 // Nomida "interior" material bo'lsa ham, tashqi qism (kuzov, bamper, oyna, chiroq, eshik) o'chirilmasin
 const EXTERIOR = /(body|bumper|glass|faro|light|lamp|door|chapa|hood|trunk|fender)/i;
 
+// Modelga xos tuzatishlar: tyuning qismlarini olib tashlash, rangini oddiy qilish
+const FIX = {
+  // Nexia 2: yukxona ustidagi katta qanot (spoyler) olib tashlanadi, bamperlardagi ko'k tyuning chiziqlari to'q kulrang
+  nexia2: { drop: /^Object_(81|82|83)$/, cut: { node: /^Object_76$/, above: 0.73 }, recolor: { secondary: [0.1, 0.1, 0.11, 1] } },
+};
+
 await mkdir(OUT, { recursive: true });
 // Sketchfab "Standard" litsenziyali modellar ochiq repoga kirmasin: ular alohida papkaga (gitignore) chiqadi
 const STD_SRC = new URL('../models-src/cars-standard/', import.meta.url);
@@ -57,6 +63,36 @@ for (const [SRC, OUT, file] of jobs) {
     if (onlyLevel && level !== onlyLevel) continue;
     const doc = await io.read(new URL(file, SRC).pathname);
     const before = countTris(doc);
+
+    const fix = FIX[name];
+    if (fix) {
+      for (const node of doc.getRoot().listNodes()) if (fix.drop && fix.drop.test(node.getName()) && node.getMesh()) node.setMesh(null);
+      // cut: mesh ichidan butun mashina balandligining `above` ulushidan yuqoridagi uchburchaklar o'chiriladi
+      // (Nexia yukxona qopqog'i bilan bir meshda turgan qanot yon plastinkalari)
+      if (fix.cut) {
+        const sb = getBounds(doc.getRoot().listScenes()[0]);
+        const yCut = sb.min[1] + (sb.max[1] - sb.min[1]) * fix.cut.above;
+        for (const node of doc.getRoot().listNodes()) {
+          if (!fix.cut.node.test(node.getName()) || !node.getMesh()) continue;
+          const M = node.getWorldMatrix();
+          for (const prim of node.getMesh().listPrimitives()) {
+            const pos = prim.getAttribute('POSITION'), idx = prim.getIndices();
+            if (!idx) continue;
+            const v = [0, 0, 0], keep = [];
+            const wy = (i) => { pos.getElement(i, v); return M[1] * v[0] + M[5] * v[1] + M[9] * v[2] + M[13]; };
+            for (let t = 0; t < idx.getCount(); t += 3) {
+              const a = idx.getScalar(t), b = idx.getScalar(t + 1), c = idx.getScalar(t + 2);
+              if (wy(a) > yCut && wy(b) > yCut && wy(c) > yCut) continue;
+              keep.push(a, b, c);
+            }
+            console.log(`  cut ${node.getName()}: ${idx.getCount() / 3} → ${keep.length / 3}`);
+            const arr = new (idx.getArray().constructor)(keep);
+            idx.setArray(arr);
+          }
+        }
+      }
+      for (const m of doc.getRoot().listMaterials()) if (fix.recolor?.[m.getName()]) m.setBaseColorFactor(fix.recolor[m.getName()]);
+    }
 
     if (level !== 'mid') {
       for (const node of doc.getRoot().listNodes())
