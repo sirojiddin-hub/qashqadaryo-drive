@@ -185,6 +185,9 @@ function materials() {
     asphalt: mat({ map: TX.asphalt(), polygonOffsetFactor: -4 }),
     dash: mat({ map: TX.dashLine(), transparent: true, alphaTest: 0.5, polygonOffsetFactor: -6 }),
     brick: wallMat(TX.houseBrick()), plaster: wallMat(TX.housePlaster()), panel: wallMat(TX.panel()), shop: wallMat(TX.shop()), plinth: wallMat(TX.plinth()),
+    aptBrick: wallMat(TX.aptBrick()), tower: wallMat(TX.tower()), public: wallMat(TX.publicFacade()), industrial: wallMat(TX.industrial()),
+    greenhouse: new THREE.MeshStandardMaterial({ map: TX.greenhouse(), vertexColors: true, roughness: 0.35, side: THREE.DoubleSide }),
+    metalFlat: new THREE.MeshStandardMaterial({ map: TX.roofMetal(), color: 0xb8bcc0, roughness: 0.6, metalness: 0.3, side: THREE.DoubleSide }),
     hip: new THREE.MeshStandardMaterial({ map: TX.roofMetal(), vertexColors: true, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide }),
     roof: new THREE.MeshStandardMaterial({ map: TX.roof(), roughness: 0.95, side: THREE.DoubleSide }),
     yard: new THREE.MeshStandardMaterial({ map: TX.yardWall(), vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }),
@@ -195,7 +198,104 @@ function materials() {
 
 const HOUSE_COL = [0xf6e6c4, 0xeedab2, 0xf8f0e2, 0xe9d0a4, 0xf3e0bc, 0xdfc79c, 0xf1e9dc];
 const APT_COL = [0xf5f3ec, 0xe9e4d6, 0xdfe7ea, 0xf0e4d0];
+const APT_BRICK_COL = [0xffffff, 0xd9967a, 0xc98a6a, 0xeed9b8]; // sariq, qizil, jigarrang, och g'isht
+const TOWER_COL = [0xf4f1ea, 0xe8dcc6, 0xdde6ea, 0xefe0cf, 0xe2e2dc];
+const PUBLIC_COL = { school: 0xf3e2b0, kindergarten: 0xf6d6b0, hospital: 0xffffff, clinic: 0xffffff, university: 0xeadcc4, college: 0xeee0bc, mosque: 0xf4ecdc };
+const IND_COL = [0xdedede, 0xc9d4dc, 0xe4ddcc, 0xbfcab6, 0xd6d0c4];
 const ROOF_COL = [0xa0402c, 0x7c8186, 0x9a9da0, 0x4f6f5a, 0x8a5a3c, 0xb04a32, 0x6f7f8f];
+const NAMED = { red: 0xa63a28, green: 0x4f7a55, blue: 0x4a6a8f, grey: 0x8a8d90, gray: 0x8a8d90, brown: 0x7a4f34, white: 0xe8e8e4 };
+
+// Bino turi → ko'rinish sinfi va odatiy qavat soni (OSM'da qavat yozilmagan bo'lsa)
+const PUBLIC = { school: 3, kindergarten: 2, college: 3, university: 4, hospital: 3, clinic: 2, dormitory: 5, office: 3, public: 2, civic: 2, government: 3, mosque: 1, hotel: 4, train_station: 2, sports_hall: 2 };
+const INDUSTRIAL = new Set(['industrial', 'warehouse', 'garages', 'garage', 'service', 'hangar', 'manufacture', 'construction', 'shed', 'farm_auxiliary', 'storage_tank']);
+const SHOP = new Set(['retail', 'commercial', 'kiosk', 'supermarket']);
+function classify(b) {
+  const t = b.type, a = b.amenity;
+  if (t === 'greenhouse') return 'greenhouse';
+  if (t === 'roof' || t === 'carport') return 'canopy';
+  if (INDUSTRIAL.has(t)) return 'industrial';
+  if (t in PUBLIC || a in PUBLIC) return t === 'dormitory' ? 'apt' : 'public';
+  const lv = b.lv || (t === 'apartments' ? 4 : 1);
+  if (lv >= 6) return 'tower';
+  if (lv >= 3 || t === 'apartments') return 'apt';
+  if (b.shop || SHOP.has(t)) return 'shop';
+  return 'house';
+}
+
+// Bitta bino geometriyasi (bo'laklari materiallar bo'yicha W ga qo'shiladi)
+function addBuilding(b, W) {
+  const { id, pts } = b;
+  const cls = classify(b);
+  const pick = (arr) => arr[id % arr.length];
+  const tc = NAMED[b.roofColour] ?? (b.roofColour?.startsWith('#') ? new THREE.Color(b.roofColour).getHex() : null);
+  const flatRoof = (h, mat = 'roof') => W[mat].push(flat(pts.slice(0, -1), h, 4));
+  const parapet = (h) => W.plinth.push(walls(pts, h + 0.6, 0xffffff, h));
+  const plinth = () => W.plinth.push(walls(offsetPoly(pts, 0.05), 0.55, 0xffffff));
+  // Yuqori qavatlar (do'kon bo'lsa — birinchi qavati vitrina)
+  const upper = (h, mat, color) => {
+    if (b.shop) { W.shop.push(walls(pts, 3.6, 0xffffff)); W[mat].push(walls(pts, h, color, 3.6)); }
+    else W[mat].push(walls(pts, h, color));
+  };
+  switch (cls) {
+    case 'house': {
+      const lv = b.lv || 1 + (id % 2), h = b.h || lv * 3.2 + 0.4;
+      W[id % 3 === 0 ? 'plaster' : 'brick'].push(walls(pts, h, pick(HOUSE_COL)));
+      plinth();
+      const hr = lv <= 2 ? hipRoof(pts, h, tc ?? pick(ROOF_COL)) : null;
+      if (hr) W.hip.push(hr);
+      flatRoof(h);
+      break;
+    }
+    case 'shop': {
+      const lv = b.lv || 1, h = b.h || lv * 3.6 + 0.4;
+      W.shop.push(walls(pts, Math.min(h, 3.6), 0xffffff));
+      if (h > 3.6) W.plaster.push(walls(pts, h, pick(HOUSE_COL), 3.6));
+      plinth(); parapet(h); flatRoof(h);
+      break;
+    }
+    case 'apt': {
+      const lv = b.lv || 4, h = b.h || lv * 3.0 + 0.6;
+      // panel yoki g'ishtli — bino raqamiga qarab (har safar bir xil)
+      if ((id >> 2) % 5 < 2) upper(h, 'aptBrick', pick(APT_BRICK_COL)); else upper(h, 'panel', pick(APT_COL));
+      plinth(); parapet(h); flatRoof(h);
+      break;
+    }
+    case 'tower': {
+      const h = b.h || b.lv * 3.0 + 0.8;
+      upper(h, 'tower', pick(TOWER_COL));
+      plinth(); parapet(h); flatRoof(h);
+      break;
+    }
+    case 'public': {
+      const k = b.type in PUBLIC ? b.type : b.amenity;
+      const lv = b.lv || PUBLIC[k] || 2, h = b.h || lv * 3.6 + 0.6;
+      W.public.push(walls(pts, h, PUBLIC_COL[k] ?? pick(HOUSE_COL)));
+      plinth(); parapet(h); flatRoof(h);
+      break;
+    }
+    case 'industrial': {
+      const garage = b.type === 'garages' || b.type === 'garage';
+      const h = b.h || (garage ? 2.8 : Math.max((b.lv || 1) * 4.5, 5.5) + (id % 3));
+      W.industrial.push(walls(pts, h, pick(IND_COL)));
+      flatRoof(h, 'metalFlat');
+      break;
+    }
+    case 'greenhouse': {
+      const h = 2.2;
+      W.greenhouse.push(walls(pts, h, 0xffffff));
+      const hr = hipRoof(pts, h, 0xffffff);
+      if (hr) W.greenhouseRoof.push(hr); else flatRoof(h);
+      break;
+    }
+    case 'canopy': {
+      // ayvon/shiypon: devorsiz, faqat tom va uning qirrasi
+      const h = b.h || 3;
+      W.plinth.push(walls(pts, h, 0xffffff, h - 0.25));
+      flatRoof(h, 'metalFlat');
+      break;
+    }
+  }
+}
 
 const disposeGroup = (scene, g) => {
   scene.remove(g);
@@ -209,8 +309,8 @@ export function createCityLayer(scene) {
     name: 'shahar',
     build(t) {
       const d = t.data;
-      const sidewalks = [], asphalt = [], dashes = [], greens = [], waters = [], roofGeo = [], hipRoofs = [];
-      const W = { brick: [], plaster: [], panel: [], shop: [], plinth: [] };
+      const sidewalks = [], asphalt = [], dashes = [], greens = [], waters = [];
+      const W = { brick: [], plaster: [], panel: [], shop: [], plinth: [], aptBrick: [], tower: [], public: [], industrial: [], greenhouse: [], greenhouseRoof: [], hip: [], roof: [], metalFlat: [] };
       // Yo'llar: shu katakdagi bo'laklar, har yo'l bo'yicha ketma-ket bo'laklar bitta lenta
       const byRoad = new Map();
       for (const [r, i] of d.segs) { if (!byRoad.has(r)) byRoad.set(r, []); byRoad.get(r).push(i); }
@@ -227,22 +327,8 @@ export function createCityLayer(scene) {
           s = k;
         }
       }
-      // Binolar. Turi: hovli uy / ko'p qavatli / do'kon. Toshkent Drive'dagidek: sariq g'isht yoki suvoq, poydevor, nishab tom.
-      for (const b of d.buildings) {
-        const { id, pts } = b;
-        const lv = b.lv || (b.type === 'apartments' ? 4 : 1 + (id % 2));
-        const h = b.h || lv * 3.2 + 0.4;
-        const cls = lv >= 3 || b.type === 'apartments' || b.type === 'dormitory' ? 'apt' : b.shop ? 'shop' : 'house';
-        if (cls === 'house') (id % 3 === 0 ? W.plaster : W.brick).push(walls(pts, h, HOUSE_COL[id % HOUSE_COL.length]));
-        else if (cls === 'shop') {
-          W.shop.push(walls(pts, Math.min(h, 3.6), 0xffffff));
-          if (h > 3.6) W.plaster.push(walls(pts, h, HOUSE_COL[id % HOUSE_COL.length], 3.6));
-        } else W.panel.push(walls(pts, h, APT_COL[id % APT_COL.length]));
-        W.plinth.push(walls(offsetPoly(pts, 0.05), 0.55, 0xffffff));
-        const hr = cls !== 'apt' && lv <= 2 ? hipRoof(pts, h, ROOF_COL[id % ROOF_COL.length]) : null;
-        if (hr) hipRoofs.push(hr);
-        roofGeo.push(flat(pts.slice(0, -1), h, 4));
-      }
+      // Binolar: turi (hovli uy, do'kon, ko'p qavatli, baland uy, jamoat binosi, sanoat, issiqxona, shiypon) bo'yicha
+      for (const b of d.buildings) addBuilding(b, W);
       for (const g of d.greens) greens.push(flat(g.pts.slice(0, -1), 0.02, 8));
       for (const w of d.waters) waters.push(flat(w.slice(0, -1), 0.03, 10));
       for (const w of d.waterLines) waters.push(ribbon(w.pts, w.w, 0.03, 10));
@@ -258,8 +344,8 @@ export function createCityLayer(scene) {
         group.add(mesh);
       };
       add(greens, M.green); add(waters, M.water); add(sidewalks, M.sidewalk); add(asphalt, M.asphalt); add(dashes, M.dash);
-      add(W.brick, M.brick, 1); add(W.plaster, M.plaster, 1); add(W.panel, M.panel, 1); add(W.shop, M.shop, 1); add(W.plinth, M.plinth, 1);
-      add(hipRoofs, M.hip, 1); add(roofGeo, M.roof, 1);
+      for (const k of ['brick', 'plaster', 'panel', 'shop', 'plinth', 'aptBrick', 'tower', 'public', 'industrial', 'greenhouse', 'hip', 'roof', 'metalFlat']) add(W[k], M[k], 1);
+      add(W.greenhouseRoof, M.greenhouse, 1);
       group.matrixAutoUpdate = false;
       scene.add(group);
       return group;

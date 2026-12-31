@@ -139,6 +139,73 @@ export const shop = () => canvasTex(256, 256, (g, w, h) => {
   g.fillStyle = '#d0cbc0'; g.fillRect(w * 0.5 - 3, h * 0.3, 6, h * 0.62);
 });
 
+// Oddiy to'rtburchak deraza (oq romli, ikki tavaqali)
+function rectWindow(g, x, y, ww, wh, frame = '#f5f4ef') {
+  g.fillStyle = frame; g.fillRect(x - 4, y - 4, ww + 8, wh + 8);
+  const gl = g.createLinearGradient(x, y, x + ww, y + wh); gl.addColorStop(0, '#87a3b6'); gl.addColorStop(0.55, '#2b3a46'); gl.addColorStop(1, '#4b5d6a');
+  g.fillStyle = gl; g.fillRect(x, y, ww, wh);
+  g.fillStyle = frame; g.fillRect(x + ww / 2 - 2, y, 4, wh); g.fillRect(x, y + wh * 0.28, ww, 3);
+  g.fillStyle = 'rgba(0,0,0,0.22)'; g.fillRect(x - 6, y + wh + 4, ww + 12, 5); // tokcha soyasi
+}
+
+// 5) G'ishtli ko'p qavatli uy (eski 4–5 qavatli "xrushchyovka"): g'isht, deraza, ostida beton peshtoq.
+//    G'isht och — rangi vertexColor bilan (sariq, qizil, jigarrang) beriladi.
+export const aptBrick = () => canvasTex(256, 256, (g, w, h) => {
+  bricks(g, w, h, '#f1e4c8', 44);
+  rectWindow(g, w * 0.26, h * 0.2, w * 0.48, h * 0.5);
+  g.fillStyle = 'rgba(235,232,225,0.9)'; g.fillRect(0, h * 0.94, w, h * 0.06); // qavatlar orasidagi beton tasma
+});
+
+// 6) Yangi baland uy (6+ qavat): suvoq, katta deraza, rangli vertikal tasma
+export const tower = () => canvasTex(256, 256, (g, w, h) => {
+  noise(g, w, h, '#f3f1ec', 0.07, 2500, 2);
+  g.fillStyle = 'rgba(0,0,0,0.07)'; g.fillRect(0, 0, w * 0.1, h); g.fillRect(w * 0.9, 0, w * 0.1, h);
+  const x = w * 0.16, y = h * 0.14, ww = w * 0.68, wh = h * 0.62;
+  g.fillStyle = '#2e3236'; g.fillRect(x - 3, y - 3, ww + 6, wh + 6);
+  const gl = g.createLinearGradient(x, y, x + ww, y + wh); gl.addColorStop(0, '#a9c3d4'); gl.addColorStop(0.5, '#3a5466'); gl.addColorStop(1, '#6d8798');
+  g.fillStyle = gl; g.fillRect(x, y, ww, wh);
+  g.fillStyle = '#2e3236'; g.fillRect(x + ww / 3, y, 3, wh); g.fillRect(x + (ww * 2) / 3, y, 3, wh);
+  // shisha to'siqli balkon
+  g.fillStyle = 'rgba(190,215,225,0.55)'; g.fillRect(w * 0.12, h * 0.76, w * 0.76, h * 0.16);
+  g.fillStyle = '#3a3f44'; g.fillRect(w * 0.12, h * 0.76, w * 0.76, 3);
+});
+
+// 7) Jamoat binosi (maktab, shifoxona, kollej): suvoq, keng gorizontal deraza qatori, pastda karniz
+export const publicFacade = () => canvasTex(256, 256, (g, w, h) => {
+  noise(g, w, h, '#f5f2ea', 0.08, 2500, 3);
+  const y = h * 0.22, wh = h * 0.5;
+  g.fillStyle = '#f7f7f3'; g.fillRect(0, y - 6, w, wh + 12);
+  const gl = g.createLinearGradient(0, y, w, y + wh); gl.addColorStop(0, '#7e9bb0'); gl.addColorStop(0.5, '#2d3c48'); gl.addColorStop(1, '#55697a');
+  g.fillStyle = gl; g.fillRect(0, y, w, wh);
+  g.fillStyle = '#f7f7f3';
+  for (let i = 0; i <= 4; i++) g.fillRect((w * i) / 4 - 4, y, 8, wh);
+  g.fillRect(0, y + wh * 0.3, w, 3);
+  g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(0, y + wh + 6, w, 5);
+  g.fillStyle = 'rgba(0,0,0,0.08)'; g.fillRect(0, h * 0.95, w, h * 0.05);
+});
+
+// 8) Sanoat binosi / ombor: profilli tunuka devor, tepada ingichka deraza qatori
+export const industrial = () => canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#e4e4e2'; g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 16) {
+    const gr = g.createLinearGradient(x, 0, x + 16, 0);
+    gr.addColorStop(0, 'rgba(0,0,0,0.16)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.18)'); gr.addColorStop(1, 'rgba(0,0,0,0.16)');
+    g.fillStyle = gr; g.fillRect(x, 0, 16, h);
+  }
+  for (let i = 0; i < 40; i++) { g.fillStyle = `rgba(110,90,60,${Math.random() * 0.06})`; g.fillRect(Math.random() * w, h * 0.5 + Math.random() * h * 0.5, 4 + Math.random() * 10, 10 + Math.random() * 30); }
+  g.fillStyle = '#3c4a54'; g.fillRect(0, h * 0.06, w, h * 0.12);
+  g.fillStyle = '#d8d8d6'; for (let i = 0; i < 4; i++) g.fillRect((w * i) / 4, h * 0.06, 4, h * 0.12);
+});
+
+// 9) Issiqxona: oq plyonka, metall karkas
+export const greenhouse = () => canvasTex(128, 128, (g, w, h) => {
+  noise(g, w, h, '#e8efe9', 0.1, 1500, 3);
+  g.fillStyle = 'rgba(120,150,130,0.18)'; g.fillRect(0, h * 0.5, w, h * 0.5); // ichidagi o'simlik soyasi
+  g.strokeStyle = 'rgba(90,95,100,0.7)'; g.lineWidth = 3;
+  for (let x = 0; x <= w; x += w / 3) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.stroke(); }
+  g.beginPath(); g.moveTo(0, h - 2); g.lineTo(w, h - 2); g.stroke();
+});
+
 // Hovli devori: g'isht (derazasiz), pastda to'qroq poydevor qatori. Tile 3 m × 3,2 m — devor 2,4 m.
 export const yardWall = () => canvasTex(256, 256, (g, w, h) => {
   bricks(g, w, h, '#f2e6cc', 40);

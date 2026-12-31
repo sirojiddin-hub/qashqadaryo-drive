@@ -113,10 +113,10 @@ export async function createWorld(scene, onStatus) {
     const has = meta.tiles[t.key] !== undefined;
     t.loading = (has ? getJSON(`tiles/${t.key}.json`) : Promise.resolve({ b: [], g: [], w: [], wl: [], t: [] })).then((d) => {
       const buildings = [];
-      for (const [id, type, lv, h, shop, flat] of d.b) {
+      for (const [id, type, lv, h, shop, flat, amenity = '', roofColour = ''] of d.b) {
         const pts = unflat(flat);
         if (coveredByLandmark(pts)) continue; // o'rnida tarixiy bino modeli turadi
-        buildings.push({ id, type, lv, h, shop: !!shop, pts });
+        buildings.push({ id, type, lv, h, shop: !!shop, pts, amenity, roofColour });
       }
       const box = (pts) => {
         let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;

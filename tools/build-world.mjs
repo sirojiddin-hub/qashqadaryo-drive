@@ -52,7 +52,8 @@ for (const el of src.elements) {
     roads.push([t.highway, t['name:uz'] || t.name || '', t.oneway === 'yes' ? 1 : 0, parseInt(t.maxspeed) || 0, flatPts(pts)]);
   } else if (t.building && closed) {
     const shop = t.building === 'retail' || t.building === 'commercial' || !!t.shop || t.amenity === 'restaurant' || t.amenity === 'bank';
-    tile(...c).b.push([el.id, t.building, parseFloat(t['building:levels']) || 0, parseFloat(t.height) || 0, shop ? 1 : 0, flatPts(pts)]);
+    // [id, tur, qavat, balandlik, do'konmi, kontur, vazifasi (amenity), tom rangi]
+    tile(...c).b.push([el.id, t.building, parseFloat(t['building:levels']) || 0, parseFloat(t.height) || 0, shop ? 1 : 0, flatPts(pts), t.amenity || '', t['roof:colour'] || '']);
     ext(c);
   } else if (closed && (GREEN.has(t.leisure) || GREEN.has(t.landuse) || GREEN.has(t.natural))) {
     tile(...c).g.push(flatPts(pts));
