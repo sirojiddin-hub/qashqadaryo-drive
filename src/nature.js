@@ -6,26 +6,23 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 const gltf = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const base = import.meta.env.BASE_URL + 'models/';
 
-// Modeldagi har bir meshni InstancedMesh qiladi: N ta nusxa = 1 ta chizish buyrug'i
-async function instanced(scene, url, list, height) {
-  if (!list.length) return;
+// Model → InstancedMesh uchun tayyor qismlar (geometriya, material, normallashtiruvchi matritsa)
+async function prep(url, height) {
   const root = (await gltf.loadAsync(url)).scene;
   root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(root);
   const k = height / (box.max.y - box.min.y);
   const norm = new THREE.Matrix4().makeScale(k, k, k).multiply(new THREE.Matrix4().makeTranslation(0, -box.min.y, 0));
-
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
+  const parts = [];
   root.traverse((o) => {
     if (!o.isMesh) return;
-    const local = norm.clone().multiply(o.matrixWorld);
-    const mats = Array.isArray(o.material) ? o.material : [o.material];
-    for (const mat of mats) {
+    for (const mat of [o.material].flat()) {
       if (mat.map && /leaves|leaf|bush|flower|grass/i.test(mat.name + (mat.map.name || ''))) {
         mat.alphaTest = 0.5; mat.transparent = false; mat.side = THREE.DoubleSide;
       }
       // Kuzgi barglarni yozgi yashil rangga o'tkazamiz (gullardan tashqari)
-      if (mat.map && /leaves|leaf/i.test(mat.name) && !/flower/i.test(mat.name)) {
+      if (mat.map && /leaves|leaf/i.test(mat.name) && !/flower/i.test(mat.name) && !mat.userData.tinted) {
+        mat.userData.tinted = true;
         const tint = new THREE.Color().setHSL(0.27 + Math.random() * 0.04, 0.55, 0.42);
         mat.onBeforeCompile = (sh) => {
           sh.uniforms.leafTint = { value: tint };
@@ -36,134 +33,136 @@ async function instanced(scene, url, list, height) {
         };
       }
     }
-    const im = new THREE.InstancedMesh(o.geometry, o.material, list.length);
-    list.forEach(([x, z, s, rot], i) => {
-      m4.compose(v.set(x, 0, z), q.setFromAxisAngle(up, rot ?? x * 3.7 + z), sc.setScalar(s));
-      im.setMatrixAt(i, m4.multiply(local));
-    });
-    im.castShadow = true;
-    im.receiveShadow = true;
-    im.computeBoundingSphere();
-    scene.add(im);
+    parts.push({ geometry: o.geometry, material: o.material, local: norm.clone().multiply(o.matrixWorld) });
   });
+  return parts;
 }
 
-
-// Daraxtlar uchun LOD: shahar 160 m lik kataklarga bo'linadi, har katakda yaqin (LOD0) va uzoq (LOD1)
-// InstancedMesh bor. Kamera yaqinlashsa to'liq model, uzoqlashsa soddalashgani ko'rinadi.
-const CELL = 160, LOD_DIST = 60, FOG_FAR = 900;
-const lodCells = new Map();
-async function instancedLod(scene, nearUrl, farUrl, list, height) {
-  if (!list.length) return;
-  const [near, far] = (await Promise.all([gltf.loadAsync(nearUrl), gltf.loadAsync(farUrl)])).map((g) => g.scene);
-  near.updateMatrixWorld(true); far.updateMatrixWorld(true);
-  const box = new THREE.Box3().setFromObject(near);
-  const k = height / (box.max.y - box.min.y);
-  const norm = new THREE.Matrix4().makeScale(k, k, k).multiply(new THREE.Matrix4().makeTranslation(0, -box.min.y, 0));
-  const groups = new Map();
-  for (const it of list) {
-    const key = Math.floor(it[0] / CELL) + ',' + Math.floor(it[1] / CELL);
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(it);
-  }
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v = new THREE.Vector3(), sc = new THREE.Vector3();
-  const build = (root, items, shadow) => {
-    const g = new THREE.Group();
-    root.traverse((o) => {
-      if (!o.isMesh) return;
-      const local = norm.clone().multiply(o.matrixWorld);
-      const im = new THREE.InstancedMesh(o.geometry, o.material, items.length);
-      items.forEach(([x, z, s, rot], i) => {
-        m4.compose(v.set(x, 0, z), q.setFromAxisAngle(up, rot ?? x * 3.7 + z), sc.setScalar(s));
-        im.setMatrixAt(i, m4.multiply(local));
-      });
-      im.castShadow = shadow; im.receiveShadow = true;
-      im.matrixAutoUpdate = false; // joyidan qimirlamaydi — har kadrda matritsa hisoblanmaydi
-      im.computeBoundingSphere();
-      g.add(im);
+const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), v3 = new THREE.Vector3(), sc = new THREE.Vector3();
+function instGroup(parts, items, shadow) {
+  const g = new THREE.Group();
+  for (const p of parts) {
+    const im = new THREE.InstancedMesh(p.geometry, p.material, items.length);
+    items.forEach(([x, z, s, rot], i) => {
+      m4.compose(v3.set(x, 0, z), q.setFromAxisAngle(up, rot ?? x * 3.7 + z), sc.setScalar(s));
+      im.setMatrixAt(i, m4.multiply(p.local));
     });
-    g.matrixAutoUpdate = false;
-    scene.add(g);
-    return g;
-  };
-  for (const [key, items] of groups) {
-    const [cx, cz] = key.split(',').map((n) => (+n + 0.5) * CELL);
-    if (!lodCells.has(key)) lodCells.set(key, { cx, cz, near: [], far: [] });
-    const c = lodCells.get(key);
-    c.near.push(build(near, items, true));
-    c.far.push(build(far, items, false));
+    im.castShadow = shadow; im.receiveShadow = true;
+    im.matrixAutoUpdate = false; // joyidan qimirlamaydi — har kadrda matritsa hisoblanmaydi
+    im.computeBoundingSphere();
+    g.add(im);
   }
+  g.matrixAutoUpdate = false;
+  return g;
 }
+const disposeInst = (g) => g.traverse((o) => o.isInstancedMesh && o.dispose());
 
-function updateLod(x, z) {
-  for (const c of lodCells.values()) {
-    // katak markazigacha masofa (katak yarim diagonali ~113 m hisobga olinadi)
-    const d = Math.hypot(c.cx - x, c.cz - z);
-    const close = d < LOD_DIST + CELL * 0.7;
-    const seen = d < FOG_FAR + CELL * 0.7; // tuman ortidagilar umuman chizilmaydi
-    for (const g of c.near) g.visible = close;
-    for (const g of c.far) g.visible = !close && seen;
-  }
-}
+// Daraxtlar uchun LOD: har katak ichida 100 m lik bo'laklar, har birida yaqin (LOD0) va uzoq (LOD1) InstancedMesh.
+// Kamera yaqinlashsa to'liq model, uzoqlashsa soddalashgani ko'rinadi.
+const CELL = 100, LOD_DIST = 60, FOG_FAR = 900;
 
-// Ro'yxatni bir nechta model turiga bo'lib beradi
+// Ro'yxatni bir nechta model turiga bo'lib beradi (joyga bog'liq — katak qayta qurilsa ham o'sha daraxt)
 const split = (list, n) => {
   const out = Array.from({ length: n }, () => []);
-  list.forEach((it, i) => out[Math.abs(Math.floor(it[0] * 13 + it[1] * 7)) % n].push(it));
+  list.forEach((it) => out[Math.abs(Math.floor(it[0] * 13 + it[1] * 7)) % n].push(it));
   return out;
 };
 
+const inPoly = (x, z, p) => {
+  let c = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++)
+    if ((p[i][1] > z) !== (p[j][1] > z) && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) c = !c;
+  return c;
+};
 // Ko'pburchak ichida tasodifiy nuqtalar (park/maysazor uchun)
-function scatter(polys, density, rnd) {
+function scatter(greens, density, rnd) {
   const out = [];
-  const inside = (x, z, p) => {
-    let c = false;
-    for (let i = 0, j = p.length - 1; i < p.length; j = i++)
-      if ((p[i][1] > z) !== (p[j][1] > z) && x < ((p[j][0] - p[i][0]) * (z - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) c = !c;
-    return c;
-  };
-  for (const p of polys) {
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (const [x, z] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
-    const n = Math.min(400, Math.round(((x1 - x0) * (z1 - z0)) * density));
+  for (const g of greens) {
+    const n = Math.min(400, Math.round(((g.x1 - g.x0) * (g.z1 - g.z0)) * density));
     for (let i = 0; i < n; i++) {
-      const x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0);
-      if (inside(x, z, p)) out.push([x, z, 0.7 + rnd() * 0.6]);
+      const x = g.x0 + rnd() * (g.x1 - g.x0), z = g.z0 + rnd() * (g.z1 - g.z0);
+      if (inPoly(x, z, g.pts)) out.push([x, z, 0.7 + rnd() * 0.6]);
     }
   }
   return out;
 }
 
-export async function addNature(scene, props, collide) {
-  let seed = 7;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-
-  const free = ([x, z]) => !collide(x, z) && !props.onRoad(x, z, 3.5);
-  const parkTrees = scatter(props.greenPolys, 1 / 250, rnd).filter(free);
-  const parkBushes = scatter(props.greenPolys, 1 / 120, rnd).filter(free);
-  const flowers = scatter(props.greenPolys, 1 / 60, rnd).filter(([x, z]) => !props.onRoad(x, z, 3));
-
-  const trees = [...props.trees, ...parkTrees];
-  // Daraxtlar: chinor, jo'ka, qayin, archa (Unity loyihasidan; har birida LOD0 va LOD1 bor)
+// Tabiat qatlami: ko'cha bo'yi daraxt/butalari (nomzodlar), parklardagi daraxt, buta, gul — katak bo'yicha.
+// treesByTile / bushesByTile — city.js roadsideCandidates natijasi, kataklarga bo'lingan.
+export async function createNature(scene, world, treesByTile, bushesByTile) {
+  // Daraxtlar: chinor, jo'ka, qayin, archa (Unity loyihasidan; har birida LOD0 va LOD1 bor).
   // Ular litsenziyasi noma'lum bo'lgani uchun ochiq repoda yo'q — bo'lmasa Quaternius (CC0) daraxtlari ishlatiladi.
   const unity = await fetch(`${base}nature/ChinorA.glb`, { method: 'HEAD' }).then((r) => r.ok && !/html/.test(r.headers.get('content-type') || '')).catch(() => false);
   const T = unity ? ['ChinorA', 'ChinorB', 'ChinorA', 'JokaA', 'JokaB', 'QayinA', 'QayinB', 'ArchaA', 'ArchaB']
     : ['MapleTree_1', 'MapleTree_2', 'MapleTree_3', 'MapleTree_4', 'BirchTree_1', 'BirchTree_2', 'BirchTree_3', 'MapleTree_2', 'BirchTree_1'];
   const H = [13, 12, 14, 10, 11, 11, 12, 7, 8];
-  const farOf = (n) => (unity ? `${base}nature/${n}-far.glb` : `${base}nature/${n}.glb`);
-  const tg = split(trees, T.length);
   const B = ['Bush', 'Bush_Large', 'Bush_Flowers', 'Bush_Large_Flowers'];
-  const bg = split([...props.bushes, ...parkBushes], B.length);
   const F = ['Flower_3_Clump', 'Flower_4_Clump', 'Grass_Large'];
-  const fg = split(flowers, F.length);
-
-  await Promise.all([
-    ...T.map((n, i) => instancedLod(scene, `${base}nature/${n}.glb`, farOf(n), tg[i], H[i])),
-    ...B.map((n, i) => instanced(scene, `${base}nature/${n}.glb`, bg[i], 1.4)),
-    ...F.map((n, i) => instanced(scene, `${base}nature/${n}.glb`, fg[i], 0.5)),
+  const [treeNear, treeFar, bushP, flowerP] = await Promise.all([
+    Promise.all(T.map((n, i) => prep(`${base}nature/${n}.glb`, H[i]))),
+    Promise.all(T.map((n, i) => prep(unity ? `${base}nature/${n}-far.glb` : `${base}nature/${n}.glb`, H[i]))),
+    Promise.all(B.map((n) => prep(`${base}nature/${n}.glb`, 1.4))),
+    Promise.all(F.map((n) => prep(`${base}nature/${n}.glb`, 0.5))),
   ]);
-  console.log(`Daraxt: ${trees.length}, buta: ${bg.flat().length}, gul/o't: ${flowers.length}`);
-  return { update: updateLod };
+  const lodCells = new Set();
+
+  const layer = {
+    name: 'tabiat',
+    build(t) {
+      const seedBase = (t.i * 73856093) ^ (t.j * 19349663);
+      let seed = (Math.abs(seedBase) % 2147483646) + 1;
+      const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+      const free = ([x, z]) => !world.collide(x, z) && !world.onRoad(x, z, 3.5);
+      const d = t.data;
+      const trees = [...(treesByTile.get(t.key) || []), ...d.trees.map(([x, z]) => [x, z, 0.8 + rnd() * 0.5]), ...scatter(d.greens, 1 / 250, rnd)].filter(free);
+      const bushes = [...(bushesByTile.get(t.key) || []), ...scatter(d.greens, 1 / 120, rnd)].filter(free);
+      const flowers = scatter(d.greens, 1 / 60, rnd).filter(([x, z]) => !world.onRoad(x, z, 3));
+      const root = new THREE.Group();
+      const handle = { root, cells: [] };
+      // daraxtlar — 100 m bo'laklar bo'yicha yaqin/uzoq
+      const groups = new Map();
+      for (const it of trees) {
+        const k = Math.floor(it[0] / CELL) + ',' + Math.floor(it[1] / CELL);
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(it);
+      }
+      for (const [k, items] of groups) {
+        const [cx, cz] = k.split(',').map((n) => (+n + 0.5) * CELL);
+        const c = { cx, cz, near: [], far: [] };
+        split(items, T.length).forEach((list, i) => {
+          if (!list.length) return;
+          const n = instGroup(treeNear[i], list, true), f = instGroup(treeFar[i], list, false);
+          c.near.push(n); c.far.push(f); root.add(n, f);
+        });
+        handle.cells.push(c);
+        lodCells.add(c);
+      }
+      split(bushes, B.length).forEach((list, i) => list.length && root.add(instGroup(bushP[i], list, true)));
+      split(flowers, F.length).forEach((list, i) => list.length && root.add(instGroup(flowerP[i], list, false)));
+      root.matrixAutoUpdate = false;
+      scene.add(root);
+      updateCells(handle.cells);
+      return handle;
+    },
+    dispose(h) {
+      for (const c of h.cells) lodCells.delete(c);
+      scene.remove(h.root);
+      disposeInst(h.root);
+    },
+  };
+  let lx = 0, lz = 0;
+  function updateCells(cells) {
+    for (const c of cells) {
+      // bo'lak markazigacha masofa (yarim diagonali ~70 m hisobga olinadi)
+      const d = Math.hypot(c.cx - lx, c.cz - lz);
+      const close = d < LOD_DIST + CELL * 0.7;
+      const seen = d < FOG_FAR + CELL * 0.7; // tuman ortidagilar umuman chizilmaydi
+      for (const g of c.near) g.visible = close;
+      for (const g of c.far) g.visible = !close && seen;
+    }
+  }
+  world.addLayer(layer);
+  return { update(x, z) { lx = x; lz = z; updateCells(lodCells); } };
 }
 
 // Bekatlarda turgan/o'tirgan odamlar (Quaternius, CC0)

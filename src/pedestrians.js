@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { makeRoadIndex } from './city.js';
+import { makeRoadIndex } from './world.js';
 
 // Trotuarda yuradigan piyodalar (Mixamo: idle / walk animatsiyalari)
 const COUNT = 50;
@@ -10,9 +10,10 @@ const SPAWN_MIN = 25, SPAWN_MAX = 150, DESPAWN = 200;
 
 // Har bir trotuarli yo'lning ikki chetidan piyoda yo'lagi (polyline)
 // Trotuar chizig'i chorrahada boshqa yo'l ustidan o'tib ketadi — o'sha joylarda chiziqni bo'lib tashlaymiz
-function sidewalkPaths(roadLines, collide) {
+// Binolar hali yuklanmagan bo'lishi mumkin — bino ichidan o'tgan joyda piyoda yurish paytida orqaga buriladi.
+function sidewalkPaths(roadLines) {
   const carRoads = roadLines.filter((r) => r.w >= 5);
-  const onRoad = makeRoadIndex(carRoads);
+  const { onRoad } = makeRoadIndex(carRoads);
   const paths = [];
   const push = (pts) => {
     const cum = [0];
@@ -35,7 +36,7 @@ function sidewalkPaths(roadLines, collide) {
         const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
         for (let k = 0; k < n; k++) {
           const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n;
-          if (onRoad(x, z, 0.8) || collide(x, z)) { if (run.length > 1) push(run); run = []; }
+          if (onRoad(x, z, 0.8)) { if (run.length > 1) push(run); run = []; }
           else run.push([x, z]);
         }
       }
@@ -61,7 +62,22 @@ const SEAT_Y = 0.55, SEAT_FWD = -0.06;
 const SHIRTS = [0x2f6fb0, 0xc0392b, 0x27ae60, 0xf1c40f, 0x8e44ad, 0xecf0f1, 0x34495e, 0xe67e22, 0x16a085, 0x7f8c8d];
 
 export async function createPedestrians(scene, roadLines, collide, benches = []) {
-  const paths = sidewalkPaths(roadLines, collide);
+  const paths = sidewalkPaths(roadLines);
+  // yo'lak nuqtalari 100 m lik setka bo'yicha — mashina atrofidan tez tanlash uchun (shahar katta)
+  const PCELL = 100, pgrid = new Map();
+  for (const path of paths)
+    for (let s = 0; s < path.len; s += 15) {
+      const [x, z] = pointAt(path, s);
+      const k = Math.floor(x / PCELL) + ',' + Math.floor(z / PCELL);
+      if (!pgrid.has(k)) pgrid.set(k, []);
+      pgrid.get(k).push([path, s]);
+    }
+  const nearPoint = (px, pz) => {
+    const n = Math.ceil(SPAWN_MAX / PCELL);
+    const i = Math.floor(px / PCELL) + Math.round((Math.random() * 2 - 1) * n), j = Math.floor(pz / PCELL) + Math.round((Math.random() * 2 - 1) * n);
+    const c = pgrid.get(i + ',' + j);
+    return c ? c[(Math.random() * c.length) | 0] : null;
+  };
   // Rocketbox (MIT) personajlari + Ch31 (Mixamo); topilmasa — oddiy manekenga qaytamiz
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const url = (n) => `${import.meta.env.BASE_URL}models/people/${n}.glb`;
@@ -95,8 +111,9 @@ export async function createPedestrians(scene, roadLines, collide, benches = [])
 
   function spawn(p, px, pz) {
     for (let tries = 0; tries < 30; tries++) {
-      const path = paths[(Math.random() * paths.length) | 0];
-      const s = Math.random() * path.len;
+      const pick = nearPoint(px, pz);
+      if (!pick) continue;
+      const [path, s0] = pick, s = Math.min(path.len, s0 + Math.random() * 15);
       const [x, z] = pointAt(path, s);
       const d = Math.hypot(x - px, z - pz);
       if (d < SPAWN_MIN || d > SPAWN_MAX || collide(x, z)) continue;
@@ -119,7 +136,7 @@ export async function createPedestrians(scene, roadLines, collide, benches = [])
   const sitters = [];
   const animJson = await fetch(`${import.meta.env.BASE_URL}models/people/anims.json`).then((r) => r.json()).catch(() => null);
   const rb = models.filter((g) => /^rb_/.test(g.userData.name || ''));
-  if (animJson && rb.length && benches.length) {
+  if (animJson && rb.length) {
     const clips = Object.fromEntries(Object.entries(animJson).map(([k, v]) => [k, THREE.AnimationClip.parse(v)]));
     for (let i = 0; i < SIT; i++) {
       const g = rb[(i * 7) % rb.length];
@@ -134,7 +151,6 @@ export async function createPedestrians(scene, roadLines, collide, benches = [])
       sitters.push({ m, mixer, seat: null });
     }
     // har skameykaning 1–2 o'rni band (tasodifiy, lekin doim bir xil)
-    benches.forEach((b, i) => { b.seats = ((i * 2654435761) >>> 0) % 10 < 4 ? [-0.45] : ((i * 2654435761) >>> 0) % 10 < 6 ? [-0.45, 0.45] : []; });
   }
   let sitT = 1;
   function updateSitters(dt, player) {
@@ -144,6 +160,8 @@ export async function createPedestrians(scene, roadLines, collide, benches = [])
       sitT = 0;
       const want = [];
       for (const b of benches) {
+        // har skameykaning 1–2 o'rni band (tasodifiy, lekin joyiga bog'liq — doim bir xil)
+        if (!b.seats) { const h = ((Math.round(b.x * 10) * 2654435761) ^ Math.round(b.z * 10)) >>> 0; b.seats = h % 10 < 4 ? [-0.45] : h % 10 < 6 ? [-0.45, 0.45] : []; }
         if (!b.seats.length) continue;
         const d = Math.hypot(b.x - player.x, b.z - player.z);
         if (d < SIT_RANGE) for (const o of b.seats) want.push([d, b, o]);

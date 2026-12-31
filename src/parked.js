@@ -28,10 +28,10 @@ export async function createParked(scene, roadLines, onRoad, collide) {
           if (s < 4 || s > l - 4) continue; // burilish joyiga yaqin emas
           const x = x0 + dx * s + nx * off, z = z0 + dz * s + nz * off;
           // chorrahadan uzoq, bino/devor ichida emas, oldi-orqasi ham bo'sh
-          if (onRoad(x, z, 7, r) || collide(x, z) || collide(x + dx * 2.3, z + dz * 2.3) || collide(x - dx * 2.3, z - dz * 2.3)) continue;
+          if (onRoad(x, z, 7, r)) continue;
           // o'ng tomonda harakat yo'nalishiga qarab, chap tomonda teskari
           const h = side > 0 ? Math.atan2(-dx, -dz) : Math.atan2(dx, dz);
-          slots.push({ x, z, h: h + (rnd() - 0.5) * 0.06, v: null });
+          slots.push({ x, z, dx, dz, h: h + (rnd() - 0.5) * 0.06, v: null, ok: undefined });
         }
         s -= l;
       }
@@ -67,7 +67,10 @@ export async function createParked(scene, roadLines, onRoad, collide) {
       for (let j = gz - n; j <= gz + n; j++)
         for (const s of grid.get(i + ',' + j) || []) {
           const d = Math.hypot(s.x - px, s.z - pz);
-          if (d < RANGE) out.push([d, s]);
+          if (d >= RANGE) continue;
+          // bino/devor ichida emas, oldi-orqasi ham bo'sh (binolar katak yuklanganda ma'lum bo'ladi, shuning uchun shu yerda)
+          s.ok ??= !collide(s.x, s.z) && !collide(s.x + s.dx * 2.3, s.z + s.dz * 2.3) && !collide(s.x - s.dx * 2.3, s.z - s.dz * 2.3);
+          if (s.ok) out.push([d, s]);
         }
     out.sort((a, b) => a[0] - b[0]);
     return out.slice(0, pool.length).map((e) => e[1]);

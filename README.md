@@ -17,7 +17,10 @@ Boshqaruv: **W/A/S/D** yoki strelkalar. Telefonda ekrandagi tugmalar.
 npm run map
 ```
 
-Hududni o'zgartirish uchun `tools/fetch-map.mjs` faylidagi koordinatalarni tahrirlang.
+Butun Qarshi shahri OpenStreetMap'dan yuklanadi (`tools/fetch-osm.mjs`) va 400×400 m lik kataklarga bo'linadi
+(`tools/build-world.mjs` → `public/world/`). O'yinda kataklar mashina atrofida yuklanadi va uzoqlashganda o'chiriladi,
+shuning uchun shahar qancha katta bo'lsa ham tezlik bir xil qoladi. Dunyo boshi (0, 0) — Kurant; hamma narsa haqiqiy
+kenglik/uzunlikda saqlanadi (`src/geo.js`). Xom ma'lumot o'zgarmagan bo'lsa, faqat `npm run world` yetarli.
 
 ## Litsenziya va manbalar
 

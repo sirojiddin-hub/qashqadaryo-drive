@@ -89,9 +89,22 @@ export async function createTraffic(scene, roadLines, night = false, signalPts =
   const heading = (e) => Math.atan2(-e.dx, -e.dz);
   const posOn = (e, t) => [e.from.x + e.dx * t + -e.dz * e.lane, e.from.z + e.dz * t + e.dx * e.lane];
 
+  // qirralar 100 m lik setka bo'yicha — mashina atrofidan tez tanlash uchun (shahar katta)
+  const ECELL = 100, egrid = new Map();
+  for (const e of graph.edges) {
+    const k = Math.floor((e.from.x + e.to.x) / 2 / ECELL) + ',' + Math.floor((e.from.z + e.to.z) / 2 / ECELL);
+    if (!egrid.has(k)) egrid.set(k, []);
+    egrid.get(k).push(e);
+  }
+  const nearEdge = (px, pz) => {
+    const n = Math.ceil(SPAWN_MAX / ECELL);
+    const c = egrid.get((Math.floor(px / ECELL) + Math.round((Math.random() * 2 - 1) * n)) + ',' + (Math.floor(pz / ECELL) + Math.round((Math.random() * 2 - 1) * n)));
+    return c ? c[(Math.random() * c.length) | 0] : null;
+  };
   function spawn(v, px, pz) {
     for (let tries = 0; tries < 40; tries++) {
-      const e = graph.edges[(Math.random() * graph.edges.length) | 0];
+      const e = nearEdge(px, pz);
+      if (!e) continue;
       const t = Math.random() * e.len;
       const [x, z] = posOn(e, t);
       const d = Math.hypot(x - px, z - pz);

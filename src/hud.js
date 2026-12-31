@@ -122,6 +122,7 @@ export function createHud(roadLines, onRestart) {
   function findLimit(car) {
     let best = 15 * 15, lim = 0;
     for (const r of roadLines) {
+      if (car.x < r.bbox[0] - 30 || car.x > r.bbox[2] + 30 || car.z < r.bbox[1] - 30 || car.z > r.bbox[3] + 30) continue;
       const p = r.pts;
       for (let i = 0; i < p.length - 1; i++) {
         const [ax, az] = p[i], [bx, bz] = p[i + 1];
@@ -150,6 +151,8 @@ export function createHud(roadLines, onRestart) {
     g.lineCap = 'round'; g.lineJoin = 'round';
     for (const pass of [0, 1]) {
       for (const r of roadLines) {
+        // faqat mini-xarita doirasidagi yo'llar (shahar katta — hammasini chizish qimmat)
+        if (car.x < r.bbox[0] - 260 || car.x > r.bbox[2] + 260 || car.z < r.bbox[1] - 260 || car.z > r.bbox[3] + 260) continue;
         g.beginPath();
         r.pts.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z)));
         g.lineWidth = r.w + (pass ? 0 : 4);

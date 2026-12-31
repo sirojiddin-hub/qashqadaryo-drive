@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { buildCity } from './city.js';
+import { createWorld } from './world.js';
+import { createCityLayer, createWallLayer, createLampLayer, roadsideCandidates, bucket } from './city.js';
 import { createCarMesh, CarPhysics } from './car.js';
 import { createInput } from './input.js';
 import { createSkid } from './skid.js';
@@ -7,7 +8,7 @@ import { createSound } from './sound.js';
 import { addCarLights } from './carLights.js';
 import { createSky } from './textures.js';
 import { loadCar, CARS } from './carModel.js';
-import { addNature, addPeople } from './nature.js';
+import { createNature, addPeople } from './nature.js';
 import { addLandmarks } from './landmarks.js';
 import { createHud } from './hud.js';
 import { createTraffic } from './traffic.js';
@@ -70,14 +71,24 @@ $('creditsBtn').onclick = () => ($('credits').hidden = false);
 $('creditsClose').onclick = () => ($('credits').hidden = true);
 
 try {
-  const city = await buildCity(scene, (s) => ($('loadText').textContent = s));
-  $('loadText').textContent = 'Daraxtlar va odamlar…';
+  const status = (t) => ($('loadText').textContent = t);
+  // Butun Qarshi: yo'llar bir marta, binolar/daraxtlar/jihozlar 400 m lik kataklar bilan mashina atrofida (world.js)
+  const city = await createWorld(scene, status);
+  const cand = roadsideCandidates(city.roadLines, city.onRoad);
+  const lampsByTile = bucket(cand.lamps);
+  city.addLayer(createCityLayer(scene));
+  city.addLayer(createWallLayer(scene, city));
+  city.addLayer(createLampLayer(scene, lampsByTile, city.collide));
+  status('Daraxtlar va odamlar…');
   let nature = null;
   await Promise.all([
-    addNature(scene, city.props, city.collide).then((n) => (nature = n)),
+    createNature(scene, city, bucket(cand.trees), bucket(cand.bushes)).then((n) => (nature = n)),
     addLandmarks(scene),
-    addPeople(scene, city.props.busStops, city.roadLines),
+    addPeople(scene, city.busStops, city.roadLines),
   ]).catch((e) => console.warn('Tabiat yuklanmadi', e));
+  const furniture = await addFurniture(scene, city, lampsByTile).catch((e) => (console.warn('Jihozlar', e), { benches: [] }));
+  status('Shahar qurilmoqda…');
+  await city.prepare(city.start.x, city.start.z);
   $('loadText').textContent = 'Mashina yuklanmoqda…';
   const carMesh = await loadCar(new URLSearchParams(location.search).get('car') || 'cobalt').catch((e) => (console.warn(e), createCarMesh()));
   scene.add(carMesh);
@@ -91,10 +102,9 @@ try {
   const sound = createSound();
   let steerHold = 0; // pavorot rul qaytgach o'zi o'chadi
   $('loadText').textContent = "Ko'chadagi mashinalar va piyodalar…";
-  const traffic = await createTraffic(scene, city.roadLines, NIGHT, city.props.signals).catch((e) => (console.warn('Traffic', e), null));
-  const furniture = await addFurniture(scene, city.roadLines, city.collide, city.props.onRoad, city.props.lamps).catch((e) => (console.warn('Jihozlar', e), { benches: [] }));
+  const traffic = await createTraffic(scene, city.roadLines, NIGHT, city.signals).catch((e) => (console.warn('Traffic', e), null));
   const peds = await createPedestrians(scene, city.roadLines, city.collide, furniture.benches).catch((e) => (console.warn('Piyodalar', e), null));
-  const parked = await createParked(scene, city.roadLines, city.props.onRoad, city.collide).catch((e) => (console.warn('Parked', e), null));
+  const parked = await createParked(scene, city.roadLines, city.onRoad, city.collide).catch((e) => (console.warn('Parked', e), null));
   if (import.meta.env.DEV) Object.assign(window, { car, city, carMesh, deformer, traffic, peds, camera, renderer, scene, THREE, input, sound, skid, nature, parked });
 
   $('loading').remove();
@@ -124,7 +134,7 @@ try {
   cv.addEventListener('wheel', (e) => { e.preventDefault(); orbit.zoom = Math.max(0.6, Math.min(2.2, orbit.zoom * (e.deltaY > 0 ? 1.08 : 0.93))); }, { passive: false });
   camera.position.set(car.x + Math.sin(car.heading) * CAM_DIST, CAM_H, car.z + Math.cos(car.heading) * CAM_DIST);
   camera.lookAt(car.x, 1.5, car.z);
-  const nav = createNav({ scene, roadLines: city.roadLines, places: city.props.places, camera });
+  const nav = createNav({ scene, roadLines: city.roadLines, places: city.places, camera });
   hud.nav = nav;
   if (import.meta.env.DEV) window.nav = nav;
   nav.onToggle = () => { for (const k of ['gas', 'brake', 'left', 'right', 'handbrake']) input[k] = false; };
@@ -183,6 +193,7 @@ try {
     const fov = 50 + Math.min(10, kmh * 0.07);
     if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 1.5); camera.updateProjectionMatrix(); }
 
+    city.update(car.x, car.z);
     nature?.update(camera.position.x, camera.position.z);
     sky.position.copy(camera.position);
     sun.position.set(car.x + 60, 120, car.z + 40);

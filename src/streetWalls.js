@@ -14,15 +14,10 @@ function inPoly(x, z, p) {
   return c;
 }
 
-export function buildStreetWalls(roadLines, collide, onRoad, greenPolys) {
+// inGreen(x, z) — nuqta park/maysazorda; keep(x, z) — faqat shu joydagi devorlar quriladi (katak chegarasi)
+export function buildStreetWalls(roadLines, collide, onRoad, inGreen, keep = () => true) {
   let seed = 11;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const greens = greenPolys.map((p) => {
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-    for (const [x, z] of p) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
-    return { p, x0, x1, z0, z1 };
-  });
-  const inGreen = (x, z) => greens.some((g) => x > g.x0 && x < g.x1 && z > g.z0 && z < g.z1 && inPoly(x, z, g.p));
 
   const wallPos = [], wallUv = [], wallCol = [];
   const gatePos = [], gateUv = [], gateCol = [];
@@ -110,7 +105,7 @@ export function buildStreetWalls(roadLines, collide, onRoad, greenPolys) {
         const dx = (x1 - x0) / l, dz = (z1 - z0) / l, nx = -dz * side, nz = dx * side;
         for (let s = carry; s < l; s += 1) {
           const x = x0 + dx * s + nx * off, z = z0 + dz * s + nz * off;
-          const free = !onRoad(x, z, 3.6, r) && !collide(x, z) && !inGreen(x, z);
+          const free = keep(x, z) && !onRoad(x, z, 3.6, r) && !collide(x, z) && !inGreen(x, z);
           let behind = false;
           for (const k of [2.5, 5, 9, 14, 20]) if (collide(x + nx * k, z + nz * k)) { behind = true; break; }
           S.push({ x, z, free, behind, dir: [dx, dz] });
@@ -202,6 +197,5 @@ export function buildStreetWalls(roadLines, collide, onRoad, greenPolys) {
     g.computeVertexNormals();
     return g;
   };
-  console.log(`Hovli devorlari: ${(total / 1000).toFixed(1)} km, darvozalar: ${gates}`);
   return { walls: mk(wallPos, wallUv, wallCol), gates: mk(gatePos, gateUv, gateCol), colliders };
 }
