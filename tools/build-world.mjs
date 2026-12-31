@@ -5,14 +5,16 @@
 //   tiles/i_j.json — har bir 400×400 m katakdagi binolar, parklar, suv, daraxtlar (mashina atrofida yuklanadi)
 // Koordinatalar desimetrda (butun son) — fayllar kichik bo'lsin.
 // Ishlatish: node tools/build-world.mjs
-import { readFile, writeFile, mkdir, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rm, rename } from 'node:fs/promises';
 import { ORIGIN, project, TILE, tileOf, tileKey } from '../src/geo.js';
 import { ROAD, GREEN } from '../src/roadTypes.js';
 
 const src = JSON.parse(await readFile(new URL('../models-src/osm/qarshi-full.json', import.meta.url)));
 const OUT = new URL('../public/world/', import.meta.url);
-await rm(new URL('tiles/', OUT), { recursive: true, force: true });
-await mkdir(new URL('tiles/', OUT), { recursive: true });
+// Kataklar avval vaqtinchalik papkaga yoziladi, keyin bir zumda almashtiriladi — o'yin ochiq bo'lsa ham kataklar yo'qolmaydi
+const TMP = new URL('tiles.tmp/', OUT), OLD = new URL('tiles.old/', OUT);
+await rm(TMP, { recursive: true, force: true });
+await mkdir(TMP, { recursive: true });
 
 const dm = (v) => Math.round(v * 10);
 const flatPts = (pts) => pts.flatMap(([x, z]) => [dm(x), dm(z)]);
@@ -67,10 +69,14 @@ for (const el of src.elements) {
 const list = {};
 let nb = 0;
 for (const [k, d] of tiles) {
-  await writeFile(new URL(`tiles/${k}.json`, OUT), JSON.stringify(d));
+  await writeFile(new URL(`${k}.json`, TMP), JSON.stringify(d));
   list[k] = d.b.length;
   nb += d.b.length;
 }
+await rm(OLD, { recursive: true, force: true });
+await rename(new URL('tiles/', OUT), OLD).catch(() => {});
+await rename(TMP, new URL('tiles/', OUT));
+await rm(OLD, { recursive: true, force: true });
 const meta = { version: 1, origin: ORIGIN, tile: TILE, built: new Date().toISOString(), source: 'OpenStreetMap (ODbL)', bounds: [x0, z0, x1, z1].map(Math.round), tiles: list };
 await writeFile(new URL('meta.json', OUT), JSON.stringify(meta));
 await writeFile(new URL('roads.json', OUT), JSON.stringify({ roads, signals, bus }));

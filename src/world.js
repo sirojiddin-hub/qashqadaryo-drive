@@ -17,7 +17,8 @@ const BUDGET_MS = 10; // bir kadrda katak qurishga ketadigan eng ko'p vaqt
 
 const getJSON = async (f) => {
   const r = await fetch(BASE + f);
-  if (!r.ok) throw new Error(`${f} topilmadi — 'node tools/fetch-osm.mjs' va 'node tools/build-world.mjs' ni ishga tushiring`);
+  // Vite topilmagan fayl o'rniga index.html qaytaradi — buni ham xato deb hisoblaymiz
+  if (!r.ok || /html/.test(r.headers.get('content-type') || '')) throw new Error(`${f} topilmadi — 'node tools/fetch-osm.mjs' va 'node tools/build-world.mjs' ni ishga tushiring`);
   return r.json();
 };
 const unflat = (a) => { const out = []; for (let i = 0; i < a.length; i += 2) out.push([a[i] / 10, a[i + 1] / 10]); return out; };
@@ -133,7 +134,14 @@ export async function createWorld(scene, onStatus) {
       };
       addColliders(t.key, buildings.map((b) => b.pts));
       t.loading = null;
-    }).catch((e) => { console.warn('Katak', t.key, e); t.loading = null; t.data = { buildings: [], greens: [], waters: [], waterLines: [], trees: [], segs: [] }; });
+    }).catch((e) => {
+      // Fayl o'qilmadi (tarmoq, yoki kataklar shu payt qayta qurilayotgan bo'lsa) — yo'llar baribir chiziladi,
+      // binolar esa birozdan keyin qayta so'raladi
+      console.warn('Katak', t.key, e);
+      t.loading = null;
+      t.retry = performance.now() + 4000;
+      t.data = { buildings: [], greens: [], waters: [], waterLines: [], trees: [], segs: segsByTile.get(t.key) || [] };
+    });
     return t.loading;
   }
   // qurish uchun o'zi va 8 ta qo'shnisining ma'lumoti kerak (devor/daraxt chegarada to'g'ri tekshirilsin)
@@ -156,6 +164,9 @@ export async function createWorld(scene, onStatus) {
 
   let lastX = Infinity, lastZ = Infinity;
   function update(x, z, budget = BUDGET_MS) {
+    // o'qilmay qolgan kataklarni qayta so'rash
+    const now = performance.now();
+    for (const t of tiles.values()) if (t.retry && now > t.retry) { if (t.built) unbuild(t); removeColliders(t.key); tiles.delete(t.key); lastX = Infinity; }
     const moved = Math.hypot(x - lastX, z - lastZ) > 20;
     if (moved) {
       lastX = x; lastZ = z;
