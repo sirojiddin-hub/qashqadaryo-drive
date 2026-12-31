@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "map": "node tools/fetch-map.mjs",
     "models": "node tools/optimize-models.mjs",
-    "nature": "node tools/optimize-nature.mjs"
+    "nature": "node tools/optimize-nature.mjs",
+    "pack": "node tools/pack.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"

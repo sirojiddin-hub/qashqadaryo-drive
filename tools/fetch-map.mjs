@@ -2,7 +2,9 @@
 // Ishlatish: npm run map
 import { writeFile, mkdir } from 'node:fs/promises';
 const [lat, lon, d] = [38.8606, 65.7891, 0.012];
-const b = `(${lat - d},${lon - d},${lat + d},${lon + d})`;
+// Sharq tomoni kengroq: eski shahar (Odina, Sardoba, Bektemir, Qilichboy madrasalari) ham kirsin
+const E = 0.021;
+const b = `(${lat - d},${lon - d},${lat + d},${lon + E})`;
 const q = `[out:json][timeout:90];(
   way["highway"]${b};
   way["building"]${b};

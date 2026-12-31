@@ -2,3 +2,10 @@ node_modules/
 dist/
 .DS_Store
 models-src/
+public/models/cars-local/
+__pycache__/
+# Unity loyihasidan olingan daraxtlar — litsenziyasi noma'lum, faqat lokal
+public/models/nature/Archa*
+public/models/nature/Chinor*
+public/models/nature/Joka*
+public/models/nature/Qayin*

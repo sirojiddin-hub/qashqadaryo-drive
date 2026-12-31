@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as TX from './textures.js';
+import { LANDMARKS, coveredByLandmark } from './landmarks.js';
+import { buildStreetWalls } from './streetWalls.js';
 
 // Yo'l turi → kengligi (metr) va trotuari bormi
 const ROAD = {
@@ -8,6 +10,8 @@ const ROAD = {
   residential: [7, true], unclassified: [7, false], living_street: [6, false], service: [4.5, false],
   primary_link: [8, false], secondary_link: [8, false], tertiary_link: [7, false],
 };
+// Tezlik cheklovi (km/soat): OSM'da maxspeed bo'lmasa — yo'l turiga qarab taxminiy qiymat
+const LIMIT = { motorway: 100, trunk: 70, primary: 70, secondary: 70, tertiary: 60, primary_link: 60, secondary_link: 60, tertiary_link: 50, residential: 40, unclassified: 40, living_street: 20, service: 20 };
 // Asfalt sathi (m). Mashina ham shu balandlikda turadi (car.js).
 export const ROAD_Y = 0.03;
 const GREEN = new Set(['park', 'garden', 'grass', 'recreation_ground', 'pitch', 'stadium', 'cemetery', 'forest', 'orchard', 'wood', 'scrub']);
@@ -57,7 +61,7 @@ function flat(pts, y, uvScale = 1) {
 }
 
 // Bino devorlari: uv.x = devor bo'ylab / 3 m, uv.y = balandlik / 3.2 m (qavat)
-function walls(pts, h, color) {
+function walls(pts, h, color, y0 = 0) {
   const pos = [], uv = [], col = [];
   const c = new THREE.Color(color);
   let u = 0;
@@ -65,11 +69,97 @@ function walls(pts, h, color) {
     const [x0, z0] = pts[i], [x1, z1] = pts[i + 1];
     const l = Math.hypot(x1 - x0, z1 - z0);
     if (l < 0.01) continue;
-    const u0 = u / 3, u1 = (u + l) / 3, v = h / 3.2;
-    pos.push(x0, 0, z0, x1, 0, z1, x1, h, z1, x0, 0, z0, x1, h, z1, x0, h, z0);
-    uv.push(u0, 0, u1, 0, u1, v, u0, 0, u1, v, u0, v);
+    const u0 = u / 3, u1 = (u + l) / 3, va = y0 / 3.2, v = h / 3.2;
+    pos.push(x0, y0, z0, x1, y0, z1, x1, h, z1, x0, y0, z0, x1, h, z1, x0, h, z0);
+    uv.push(u0, va, u1, va, u1, v, u0, va, u1, v, u0, v);
     for (let k = 0; k < 6; k++) col.push(c.r, c.g, c.b);
     u += l;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  return g;
+}
+
+// Ko'pburchakni tashqariga d metr suradi (poydevor tasmasi devordan biroz chiqib turishi uchun)
+function offsetPoly(pts, d) {
+  const n = pts.length - 1;
+  let area = 0;
+  for (let i = 0; i < n; i++) area += pts[i][0] * pts[i + 1][1] - pts[i + 1][0] * pts[i][1];
+  const sgn = area > 0 ? -1 : 1;
+  const nrm = [];
+  for (let i = 0; i < n; i++) {
+    const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], l = Math.hypot(x1 - x0, z1 - z0) || 1;
+    nrm.push([(sgn * (z1 - z0)) / l, (-sgn * (x1 - x0)) / l]);
+  }
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = nrm[(i - 1 + n) % n], b = nrm[i];
+    out.push([pts[i][0] + ((a[0] + b[0]) / 2) * d, pts[i][1] + ((a[1] + b[1]) / 2) * d]);
+  }
+  out.push(out[0]);
+  return out;
+}
+
+// To'rt nishabli (hip) tom. Bino deyarli to'rtburchak bo'lsa (eng kichik o'ralgan to'rtburchakni 80%+ to'ldirsa) —
+// shu to'rtburchak ustiga tom, aks holda null (tekis tom qoladi).
+function hipRoof(pts, h, color) {
+  const n = pts.length - 1;
+  let area = 0;
+  for (let i = 0; i < n; i++) area += pts[i][0] * pts[i + 1][1] - pts[i + 1][0] * pts[i][1];
+  area = Math.abs(area) / 2;
+  let best = null;
+  for (let i = 0; i < n; i++) {
+    const [x0, z0] = pts[i], [x1, z1] = pts[i + 1], l = Math.hypot(x1 - x0, z1 - z0);
+    if (l < 0.5) continue;
+    const ux = (x1 - x0) / l, uz = (z1 - z0) / l;
+    let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+    for (const [x, z] of pts) { const a = x * ux + z * uz, b = -x * uz + z * ux; a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
+    const ar = (a1 - a0) * (b1 - b0);
+    if (!best || ar < best.ar) best = { ar, ux, uz, a0, a1, b0, b1 };
+  }
+  if (!best || area / best.ar < 0.8 || best.ar > 900) return null;
+  let { ux, uz, a0, a1, b0, b1 } = best;
+  const e = 0.35; a0 -= e; a1 += e; b0 -= e; b1 += e;
+  // uzun tomon a bo'yicha bo'lsin
+  let L = a1 - a0, W = b1 - b0;
+  const P = (a, b) => [a * ux - b * uz, a * uz + b * ux]; // (a,b) → (x,z)
+  let corners, ridge;
+  const rise = Math.min(2.2, (Math.min(L, W) / 2) * 0.42), y = h - 0.05;
+  if (L >= W) {
+    const bm = (b0 + b1) / 2, r = W / 2;
+    corners = [P(a0, b0), P(a1, b0), P(a1, b1), P(a0, b1)];
+    ridge = [P(a0 + r, bm), P(a1 - r, bm)];
+  } else {
+    const am = (a0 + a1) / 2, r = L / 2;
+    corners = [P(a0, b0), P(a1, b0), P(a1, b1), P(a0, b1)];
+    ridge = [P(am, b0 + r), P(am, b1 - r)];
+  }
+  const c = new THREE.Color(color);
+  const pos = [], uv = [], col = [];
+  const V = (p, yy) => [p[0], yy, p[1]];
+  // har bir yuza: eves chizig'i bo'yicha u, nishab bo'yicha v
+  const face = (tri) => {
+    const [A, B] = tri; // birinchi ikkitasi — eves
+    const ex = B[0] - A[0], ez = B[2] - A[2], el = Math.hypot(ex, ez) || 1;
+    for (const p of tri) {
+      const du = ((p[0] - A[0]) * ex + (p[2] - A[2]) * ez) / el;
+      const dv = Math.hypot(p[0] - (A[0] + (ex * du) / el), p[2] - (A[2] + (ez * du) / el)) + (p[1] - y);
+      pos.push(...p); uv.push(du / 2, dv / 2); col.push(c.r, c.g, c.b);
+    }
+  };
+  const [c0, c1, c2, c3] = corners.map((p) => V(p, y));
+  const [r0, r1] = ridge.map((p) => V(p, y + rise));
+  if (L >= W) {
+    face([c0, c1, r1]); face([c0, r1, r0]);          // uzun yon (b0)
+    face([c2, c3, r0]); face([c2, r0, r1]);          // uzun yon (b1)
+    face([c1, c2, r1]); face([c3, c0, r0]);          // uchburchak uchlari
+  } else {
+    face([c1, c2, r1]); face([c1, r1, r0]);
+    face([c3, c0, r0]); face([c3, r0, r1]);
+    face([c0, c1, r0]); face([c2, c3, r1]);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -84,19 +174,27 @@ const tex = (t, rx = 1, ry = 1) => { t.repeat.set(rx, ry); return t; };
 export async function buildCity(scene, onStatus) {
   const data = await loadData();
   const proj = projector(data.center);
-  const sidewalks = [], asphalt = [], dashes = [], greens = [], waters = [], wallGeo = [], roofGeo = [];
-  const colliders = [], roadLines = [], signals = [], greenPolys = [], busStops = [];
-  const palette = [0xf1e7d3, 0xe6d6b8, 0xf6f0e4, 0xd8c7a3, 0xeadfc8, 0xcfd4d6, 0xe9dcc9, 0xf0d9c0];
+  const sidewalks = [], asphalt = [], dashes = [], greens = [], waters = [], roofGeo = [];
+  const colliders = [], roadLines = [], signals = [], greenPolys = [], busStops = [], places = [];
+  const W = { brick: [], plaster: [], panel: [], shop: [], plinth: [] }, hipRoofs = [];
+  const HOUSE_COL = [0xf6e6c4, 0xeedab2, 0xf8f0e2, 0xe9d0a4, 0xf3e0bc, 0xdfc79c, 0xf1e9dc];
+  const APT_COL = [0xf5f3ec, 0xe9e4d6, 0xdfe7ea, 0xf0e4d0];
+  const ROOF_COL = [0xa0402c, 0x7c8186, 0x9a9da0, 0x4f6f5a, 0x8a5a3c, 0xb04a32, 0x6f7f8f];
 
   for (const el of data.elements) {
     const t = el.tags || {};
     if (el.type === 'node') {
       if (t.highway === 'traffic_signals') signals.push(proj(el));
       if (t.highway === 'bus_stop') busStops.push(proj(el));
+      if (t.name && (t.amenity || t.shop || t.tourism || t.office || t.leisure || t.historic)) places.push({ name: t.name, kind: t.amenity || t.shop || t.tourism || t.office || t.leisure || 'historic', p: proj(el) });
       continue;
     }
     if (!el.geometry || el.geometry.length < 2) continue;
     const pts = el.geometry.map(proj);
+    if (t.name && !t.highway && (t.building || t.amenity || t.shop || t.leisure || t.tourism || t.office)) {
+      let cx = 0, cz = 0; for (const [x, z] of pts) { cx += x; cz += z; }
+      places.push({ name: t.name, kind: t.amenity || t.shop || t.leisure || t.tourism || t.office || 'building', p: [cx / pts.length, cz / pts.length] });
+    }
     const closed = pts.length > 3 && pts[0][0] === pts.at(-1)[0] && pts[0][1] === pts.at(-1)[1];
 
     if (t.highway && ROAD[t.highway]) {
@@ -105,11 +203,27 @@ export async function buildCity(scene, onStatus) {
       if (sw) sidewalks.push(ribbon(pts, w + 6, ROAD_Y - 0.01, 2));
       asphalt.push(ribbon(pts, w, y, 6));
       if (w >= 10) dashes.push(ribbon(pts, 0.18, y + 0.004, 6));
-      roadLines.push({ pts, w, major: w >= 10 });
+      roadLines.push({ pts, w, major: w >= 10, sw, oneway: t.oneway === 'yes', type: t.highway, name: t['name:uz'] || t.name || '', limit: parseInt(t.maxspeed) || LIMIT[t.highway] || 40 });
+    } else if (t.building && closed && coveredByLandmark(pts)) {
+      continue; // o'rnida tarixiy bino modeli turadi (landmarks.js)
     } else if (t.building && closed) {
       const lv = parseFloat(t['building:levels']) || (t.building === 'apartments' ? 4 : 1 + (el.id % 2));
       const h = parseFloat(t.height) || lv * 3.2 + 0.4;
-      wallGeo.push(walls(pts, h, palette[el.id % palette.length]));
+      // Turi: hovli uy / ko'p qavatli / do'kon. Toshkent Drive'dagidek: sariq g'isht yoki suvoq, poydevor, nishab tom.
+      const shopT = t.building === 'retail' || t.building === 'commercial' || t.shop || t.amenity === 'restaurant' || t.amenity === 'bank';
+      const cls = lv >= 3 || t.building === 'apartments' || t.building === 'dormitory' ? 'apt' : shopT ? 'shop' : 'house';
+      const id = el.id;
+      if (cls === 'house') {
+        (id % 3 === 0 ? W.plaster : W.brick).push(walls(pts, h, HOUSE_COL[id % HOUSE_COL.length]));
+      } else if (cls === 'shop') {
+        W.shop.push(walls(pts, Math.min(h, 3.6), 0xffffff));
+        if (h > 3.6) W.plaster.push(walls(pts, h, HOUSE_COL[id % HOUSE_COL.length], 3.6));
+      } else {
+        W.panel.push(walls(pts, h, APT_COL[id % APT_COL.length]));
+      }
+      W.plinth.push(walls(offsetPoly(pts, 0.05), 0.55, 0xffffff));
+      const hr = cls !== 'apt' && lv <= 2 ? hipRoof(pts, h, ROOF_COL[id % ROOF_COL.length]) : null;
+      if (hr) hipRoofs.push(hr);
       roofGeo.push(flat(pts.slice(0, -1), h, 4));
       colliders.push(pts);
     } else if (closed && (GREEN.has(t.leisure) || GREEN.has(t.landuse) || GREEN.has(t.natural))) {
@@ -144,15 +258,31 @@ export async function buildCity(scene, onStatus) {
   add(sidewalks, mat({ map: TX.sidewalk(), polygonOffsetFactor: -2 }));
   add(asphalt, mat({ map: TX.asphalt(), polygonOffsetFactor: -4 }));
   add(dashes, mat({ map: TX.dashLine(), transparent: true, alphaTest: 0.5, polygonOffsetFactor: -6 }));
-  add(wallGeo, new THREE.MeshStandardMaterial({ map: TX.facade(), vertexColors: true, roughness: 0.85, side: THREE.DoubleSide }), 'both');
+  const wallMat = (map) => new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 0.88, side: THREE.DoubleSide });
+  add(W.brick, wallMat(TX.houseBrick()), 'both');
+  add(W.plaster, wallMat(TX.housePlaster()), 'both');
+  add(W.panel, wallMat(TX.panel()), 'both');
+  add(W.shop, wallMat(TX.shop()), 'both');
+  add(W.plinth, wallMat(TX.plinth()), 'both');
+  add(hipRoofs, new THREE.MeshStandardMaterial({ map: TX.roofMetal(), vertexColors: true, roughness: 0.55, metalness: 0.35, side: THREE.DoubleSide }), 'both');
   add(roofGeo, new THREE.MeshStandardMaterial({ map: TX.roof(), roughness: 0.95, side: THREE.DoubleSide }), 'both');
 
-  const collide = makeCollider(colliders);
+  for (const l of LANDMARKS) colliders.push(l.poly);
   const onRoad = makeRoadIndex(roadLines);
+  // Ko'cha bo'yidagi hovli devorlari va darvozalar (binolar to'qnashuvi tayyor bo'lgach — orqasida uy bormi tekshiriladi)
+  onStatus?.('Hovli devorlari…');
+  const sw = buildStreetWalls(roadLines, makeCollider(colliders), onRoad, greenPolys);
+  const yardMat = new THREE.MeshStandardMaterial({ map: TX.yardWall(), vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
+  add([sw.walls], yardMat, 'both');
+  add([sw.gates], new THREE.MeshStandardMaterial({ map: TX.gate(), vertexColors: true, roughness: 0.5, metalness: 0.4, side: THREE.DoubleSide }), 'both');
+  colliders.push(...sw.colliders);
+  const collide = makeCollider(colliders);
   const props = addStreetProps(scene, roadLines, signals, collide, onRoad);
   props.onRoad = onRoad;
   props.greenPolys = greenPolys;
   props.busStops = busStops;
+  props.places = places;
+  props.signals = signals;
 
   // Start: markazga eng yaqin katta yo'l nuqtasi, yo'l yo'nalishi bo'yicha
   let start = { x: 0, z: 0, heading: 0 }, best = Infinity;
@@ -224,16 +354,10 @@ function addStreetProps(scene, roadLines, signals, collide, onRoad) {
   inst(poleGeo, new THREE.MeshStandardMaterial({ color: 0x6b6f75, metalness: 0.6, roughness: 0.4 }), lamps, atL);
   inst(headGeo, new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffd27a, emissiveIntensity: 0.4 }), lamps, atL);
 
-  // Svetofor (OSM nuqtalaridan)
-  const sGeo = mergeGeometries([
-    new THREE.CylinderGeometry(0.08, 0.08, 3.2, 6).translate(0, 1.6, 0),
-    new THREE.BoxGeometry(0.35, 1, 0.3).translate(0, 3.5, 0),
-  ]);
-  const atS = ([x, z]) => m4.compose(new THREE.Vector3(x + 5, 0, z + 5), q.identity(), new THREE.Vector3(1, 1, 1));
-  if (signals.length) inst(sGeo, new THREE.MeshStandardMaterial({ color: 0x2a2d30 }), signals, atS);
+  // Svetoforlar endi signals.js da (chorrahaga qarab, ishlaydigan chiroqlar bilan)
 
   console.log(`Daraxt: ${trees.length}, buta: ${bushes.length}, chiroq: ${lamps.length}, svetofor: ${signals.length}`);
-  return { trees, bushes };
+  return { trees, bushes, lamps };
 }
 
 // Binolar bilan to'qnashuv: 50 m katakli setka + "nuqta ko'pburchak ichidami" testi
@@ -260,7 +384,7 @@ function makeCollider(polys) {
 
 // Yo'llar indeksi: (x,z) nuqta biror yo'lning o'qidan (yarim kenglik + extra) masofadan yaqinmi.
 // skip — shu yo'lning o'zini hisobga olmaslik (chiroq ustuni o'z yo'li chetida turadi).
-function makeRoadIndex(roadLines) {
+export function makeRoadIndex(roadLines) {
   const cell = 25, grid = new Map();
   for (const r of roadLines)
     for (let i = 0; i < r.pts.length - 1; i++) {

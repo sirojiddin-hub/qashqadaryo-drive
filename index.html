@@ -11,8 +11,37 @@
   <div id="hud" hidden>
     <canvas id="minimap" width="200" height="200"></canvas>
     <button id="pauseBtn" title="Pauza (Esc)">❚❚</button>
-    <div id="speedBox"><canvas id="speedo" width="190" height="190"></canvas><div id="dist">0,00 km</div></div>
-    <div id="keys">W/S — gaz/tormoz · A/D — rul · Space — qo'l tormozi · Esc — pauza</div>
+    <div id="speedBox"><canvas id="speedo" width="470" height="280"></canvas><div id="dist">0,00 km</div></div>
+    <div id="navPanel" hidden>
+      <div id="navArrow">↑</div>
+      <div class="t"><div id="navDist"></div><div id="navText"></div></div>
+      <button id="navClose" title="Yo'lni bekor qilish">✕</button>
+      <div id="navInfo"></div>
+    </div>
+    <div id="toast" hidden></div>
+    <button id="damage" hidden>Shikast <b>0%</b> · Ta'mir (R)</button>
+    <div id="mapHint">N — xarita</div>
+    <div id="keys">W/S — gaz/tormoz · A/D — rul · Space — qo'l tormozi (rul bilan — drift) · Q/E — pavorot · H — avariya · L — fara · M — ovoz · N — xarita · R — ta'mir · sichqoncha — kamerani aylantirish · Esc — pauza</div>
+  </div>
+  <div id="mapUi" hidden>
+    <div class="box">
+      <header><h2>Qayerga boramiz?</h2><button id="mapClose" title="Yopish (N / Esc)">✕</button></header>
+      <aside>
+        <input id="mapSearch" placeholder="Joy yoki ko'cha nomi" autocomplete="off" />
+        <div id="mapTabs"><button data-t="places" class="on">Joylar</button><button data-t="streets">Ko'chalar</button></div>
+        <ul id="mapList"></ul>
+      </aside>
+      <div class="mapWrap">
+        <canvas id="bigmap"></canvas>
+        <div class="zoom"><button id="mapZoomIn">+</button><button id="mapZoomOut">−</button><button id="mapCenter" title="Mashinaga qaytish">◎</button></div>
+        <small class="osm">© OpenStreetMap hissadorlari</small>
+      </div>
+      <footer>
+        <div><b id="mapPickName">Xaritaga bosib joy tanlang</b><small id="mapPickInfo">yoki ro'yxatdan tanlang</small></div>
+        <button id="mapClear">Yo'lni o'chirish</button>
+        <button id="mapGo" class="primary" disabled>Yo'lni belgilash</button>
+      </footer>
+    </div>
   </div>
   <div id="pause" hidden>
     <div class="box">
@@ -31,6 +60,8 @@
       <p>Xarita: © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a> hissadorlari (ODbL)</p>
       <p>3D modellar (CC BY 4.0):</p>
       <ul id="creditList"></ul>
+      <p>Piyodalar: <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank">Microsoft Rocketbox</a> (MIT, © Microsoft Corporation), animatsiyalar: Mixamo.</p>
+      <p>Ovozlar (freesound.org): <a href="https://freesound.org/s/147242/" target="_blank">Car Engine Loop — qubodup</a> (CC BY 4.0); Sedan engine loop — Dmitry_mansurev64 (CC0); Engine idle — fnakez (CC0).</p>
       <p>Daraxtlar, butalar, odamlar: <a href="https://quaternius.com" target="_blank">Quaternius</a> (CC0). Osmon: <a href="https://polyhaven.com" target="_blank">Poly Haven</a> (CC0).</p>
       <button id="creditsClose">Yopish</button>
     </div>

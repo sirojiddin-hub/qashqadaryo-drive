@@ -24,7 +24,14 @@ function noise(g, w, h, base, amp, n = 4000, size = 2) {
 }
 
 // Asfalt: u = yo'l bo'ylab metr, v = 0..1 kenglik bo'ylab
-export const asphalt = () => canvasTex(256, 256, (g, w, h) => noise(g, w, h, '#3b3e43', 0.25, 9000, 2));
+export const asphalt = () => canvasTex(256, 256, (g, w, h) => {
+  noise(g, w, h, '#4a4c50', 0.22, 9000, 2);
+  // eskirgan joylar va yamoqlar
+  for (let i = 0; i < 14; i++) {
+    g.fillStyle = `rgba(${Math.random() < 0.5 ? '30,30,32' : '110,108,104'},${0.08 + Math.random() * 0.1})`;
+    g.beginPath(); g.ellipse(Math.random() * w, Math.random() * h, 10 + Math.random() * 40, 6 + Math.random() * 20, Math.random() * 3, 0, 7); g.fill();
+  }
+});
 
 // Yo'l chizig'i (markaziy uzuq chiziq): bitta tile = 6 m (3 m chiziq, 3 m bo'sh)
 export const dashLine = () => canvasTex(64, 16, (g, w, h) => {
@@ -32,10 +39,17 @@ export const dashLine = () => canvasTex(64, 16, (g, w, h) => {
   g.fillStyle = '#f4f4f0'; g.fillRect(0, 0, w / 2, h);
 });
 
-export const sidewalk = () => canvasTex(128, 128, (g, w, h) => {
-  noise(g, w, h, '#a7a39a', 0.15, 2500, 2);
-  g.strokeStyle = 'rgba(0,0,0,0.25)'; g.lineWidth = 2;
-  for (let i = 0; i <= w; i += w / 2) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); }
+// Trotuar: och-bej beton plitkalar (1 tile = 2 m), orasida ingichka chok
+export const sidewalk = () => canvasTex(256, 256, (g, w, h) => {
+  noise(g, w, h, '#c9bfae', 0.12, 4000, 2);
+  const n = 4, s = w / n;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    const v = (Math.random() - 0.5) * 18;
+    g.fillStyle = `rgba(${v > 0 ? 255 : 60},${v > 0 ? 250 : 50},${v > 0 ? 240 : 40},${Math.abs(v) / 120})`;
+    g.fillRect(i * s + 1, j * s + 1, s - 2, s - 2);
+  }
+  g.strokeStyle = 'rgba(70,60,50,0.35)'; g.lineWidth = 2;
+  for (let i = 0; i <= w; i += s) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, h); g.stroke(); g.beginPath(); g.moveTo(0, i); g.lineTo(w, i); g.stroke(); }
 });
 
 export const grass = () => canvasTex(256, 256, (g, w, h) => {
@@ -43,14 +57,133 @@ export const grass = () => canvasTex(256, 256, (g, w, h) => {
   for (let i = 0; i < 300; i++) { g.fillStyle = `rgba(150,120,70,${Math.random() * 0.3})`; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, Math.random() * 10, 0, 7); g.fill(); }
 });
 
-// Bino devori: bitta tile = 3 m eni × 3.2 m (bir qavat). Deraza o'rtada.
-export const facade = () => canvasTex(128, 128, (g, w, h) => {
-  noise(g, w, h, '#ffffff', 0.08, 800, 2);
-  g.fillStyle = '#2b3a48'; g.fillRect(w * 0.28, h * 0.22, w * 0.44, h * 0.5);
-  g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(w * 0.28, h * 0.22, w * 0.2, h * 0.5);
-  g.strokeStyle = '#dcdcdc'; g.lineWidth = 5; g.strokeRect(w * 0.28, h * 0.22, w * 0.44, h * 0.5);
-  g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(w * 0.24, h * 0.72, w * 0.52, h * 0.05);
+// ---- Bino devorlari. Bitta tile = 3 m eni × 3,2 m (bir qavat). Rang vertexColor bilan tuslanadi (shuning uchun och).
+function bricks(g, w, h, base, rows) {
+  g.fillStyle = base; g.fillRect(0, 0, w, h);
+  const rh = h / rows, bw = rh * 3.6;
+  for (let r = 0; r < rows; r++) {
+    const off = r % 2 ? bw / 2 : 0;
+    for (let x = -bw; x < w + bw; x += bw) {
+      const v = (Math.random() - 0.5) * 22;
+      g.fillStyle = `rgba(${v > 0 ? 255 : 70},${v > 0 ? 245 : 50},${v > 0 ? 225 : 30},${Math.abs(v) / 110})`;
+      g.fillRect(x + off + 1, r * rh + 1, bw - 2, rh - 2);
+    }
+    g.fillStyle = 'rgba(80,60,40,0.18)'; g.fillRect(0, r * rh, w, 1);
+  }
+}
+
+// Ravoqli, panjarali deraza (hovli uylarida ko'p uchraydi)
+function archWindow(g, x, y, ww, wh, frame) {
+  const r = ww / 2;
+  g.save();
+  g.beginPath(); g.moveTo(x, y + wh); g.lineTo(x, y + r); g.arc(x + r, y + r, r, Math.PI, 0); g.lineTo(x + ww, y + wh); g.closePath();
+  g.fillStyle = frame; g.fill();
+  g.beginPath(); const p = 4; g.moveTo(x + p, y + wh - p); g.lineTo(x + p, y + r); g.arc(x + r, y + r, r - p, Math.PI, 0); g.lineTo(x + ww - p, y + wh - p); g.closePath();
+  const gl = g.createLinearGradient(x, y, x + ww, y + wh); gl.addColorStop(0, '#5d7586'); gl.addColorStop(0.5, '#26323c'); gl.addColorStop(1, '#3b4a55');
+  g.fillStyle = gl; g.fill();
+  g.clip();
+  // temir panjara
+  g.strokeStyle = 'rgba(25,25,25,0.85)'; g.lineWidth = 2;
+  for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo(x + (ww * i) / 6, y); g.lineTo(x + (ww * i) / 6, y + wh); g.stroke(); }
+  for (let j = 1; j < 4; j++) { g.beginPath(); g.moveTo(x, y + r + ((wh - r) * j) / 4); g.lineTo(x + ww, y + r + ((wh - r) * j) / 4); g.stroke(); }
+  for (let k = 1; k < 4; k++) { g.beginPath(); g.moveTo(x + r, y + r); g.lineTo(x + r - Math.cos((k * Math.PI) / 4) * r, y + r - Math.sin((k * Math.PI) / 4) * r); g.stroke(); }
+  g.restore();
+  // deraza tokchasi
+  g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(x - 5, y + wh, ww + 10, 5);
+}
+
+// 1) Pishiq g'isht devor (sariq), ravoqli deraza
+export const houseBrick = () => canvasTex(256, 256, (g, w, h) => {
+  bricks(g, w, h, '#efe2c4', 40);
+  archWindow(g, w * 0.33, h * 0.27, w * 0.34, h * 0.48, '#f3efe6');
 });
+
+// 2) Suvoqli devor (oq/och sariq), to'rtburchak panjarali deraza, tepasida yengil soya
+export const housePlaster = () => canvasTex(256, 256, (g, w, h) => {
+  noise(g, w, h, '#f4efe6', 0.1, 3500, 3);
+  for (let i = 0; i < 25; i++) { g.fillStyle = `rgba(140,120,90,${Math.random() * 0.06})`; g.beginPath(); g.arc(Math.random() * w, Math.random() * h, 6 + Math.random() * 18, 0, 7); g.fill(); }
+  const x = w * 0.3, y = h * 0.26, ww = w * 0.4, wh = h * 0.44;
+  g.fillStyle = '#e9e4d8'; g.fillRect(x - 6, y - 6, ww + 12, wh + 12);
+  const gl = g.createLinearGradient(x, y, x + ww, y + wh); gl.addColorStop(0, '#6a8394'); gl.addColorStop(0.6, '#26323c'); gl.addColorStop(1, '#3d4b55');
+  g.fillStyle = gl; g.fillRect(x, y, ww, wh);
+  g.strokeStyle = '#2a2a2a'; g.lineWidth = 2;
+  for (let i = 1; i < 6; i++) { g.beginPath(); g.moveTo(x + (ww * i) / 6, y); g.lineTo(x + (ww * i) / 6, y + wh); g.stroke(); }
+  for (let j = 1; j < 5; j++) { g.beginPath(); g.moveTo(x, y + (wh * j) / 5); g.lineTo(x + ww, y + (wh * j) / 5); g.stroke(); }
+  g.fillStyle = 'rgba(0,0,0,0.12)'; g.fillRect(x - 8, y - 10, ww + 16, 4);
+});
+
+// 3) Ko'p qavatli panel uy: panel choklari, deraza, balkon to'sig'i
+export const panel = () => canvasTex(256, 256, (g, w, h) => {
+  noise(g, w, h, '#ecebe6', 0.08, 2500, 2);
+  g.strokeStyle = 'rgba(90,90,90,0.45)'; g.lineWidth = 3;
+  g.strokeRect(1, 1, w - 2, h - 2);
+  // deraza
+  const x = w * 0.22, y = h * 0.2, ww = w * 0.56, wh = h * 0.42;
+  g.fillStyle = '#f7f7f4'; g.fillRect(x - 5, y - 5, ww + 10, wh + 10);
+  const gl = g.createLinearGradient(x, y, x + ww, y + wh); gl.addColorStop(0, '#7f9cb0'); gl.addColorStop(0.5, '#2b3a46'); gl.addColorStop(1, '#4b5d6a');
+  g.fillStyle = gl; g.fillRect(x, y, ww, wh);
+  g.fillStyle = '#f7f7f4'; g.fillRect(x + ww / 2 - 2, y, 4, wh); g.fillRect(x, y + wh * 0.3, ww, 3);
+  // balkon to'sig'i (pastki qismi)
+  g.fillStyle = '#d9d4c7'; g.fillRect(w * 0.12, h * 0.66, w * 0.76, h * 0.22);
+  g.fillStyle = 'rgba(0,0,0,0.18)'; g.fillRect(w * 0.12, h * 0.66, w * 0.76, 4);
+  for (let i = 0; i < 8; i++) { g.fillStyle = 'rgba(0,0,0,0.06)'; g.fillRect(w * 0.12 + i * w * 0.095, h * 0.66, 2, h * 0.22); }
+});
+
+// 4) Do'kon: katta vitrina va peshlavha tasmasi
+export const shop = () => canvasTex(256, 256, (g, w, h) => {
+  noise(g, w, h, '#ede6d8', 0.08, 2000, 2);
+  g.fillStyle = '#2c6e8f'; g.fillRect(0, h * 0.08, w, h * 0.16);
+  g.fillStyle = 'rgba(255,255,255,0.8)'; for (let i = 0; i < 6; i++) g.fillRect(w * 0.1 + i * w * 0.13, h * 0.13, w * 0.08, h * 0.06);
+  const gl = g.createLinearGradient(0, h * 0.3, w, h); gl.addColorStop(0, '#9fb6c4'); gl.addColorStop(0.5, '#34444f'); gl.addColorStop(1, '#5a6b76');
+  g.fillStyle = gl; g.fillRect(w * 0.06, h * 0.3, w * 0.88, h * 0.62);
+  g.fillStyle = '#d0cbc0'; g.fillRect(w * 0.5 - 3, h * 0.3, 6, h * 0.62);
+});
+
+// Hovli devori: g'isht (derazasiz), pastda to'qroq poydevor qatori. Tile 3 m × 3,2 m — devor 2,4 m.
+export const yardWall = () => canvasTex(256, 256, (g, w, h) => {
+  bricks(g, w, h, '#f2e6cc', 40);
+  g.fillStyle = 'rgba(90,80,65,0.45)'; g.fillRect(0, h - h * 0.12, w, h * 0.12);
+  for (let i = 0; i < 20; i++) { g.fillStyle = `rgba(110,90,60,${Math.random() * 0.07})`; g.beginPath(); g.arc(Math.random() * w, h * 0.6 + Math.random() * h * 0.4, 5 + Math.random() * 15, 0, 7); g.fill(); }
+});
+
+// Metall darvoza: ikki tavaqa, vertikal qovurg'alar, ramka, tepada naqshli panjara. Rang vertexColor bilan.
+export const gate = () => canvasTex(256, 256, (g, w, h) => {
+  g.fillStyle = '#dedede'; g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 10) {
+    const gr = g.createLinearGradient(x, 0, x + 10, 0);
+    gr.addColorStop(0, 'rgba(0,0,0,0.18)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.2)'); gr.addColorStop(1, 'rgba(0,0,0,0.18)');
+    g.fillStyle = gr; g.fillRect(x, h * 0.18, 10, h * 0.82);
+  }
+  g.strokeStyle = 'rgba(30,30,30,0.6)'; g.lineWidth = 6; g.strokeRect(3, 3, w - 6, h - 6);
+  g.beginPath(); g.moveTo(w / 2, 0); g.lineTo(w / 2, h); g.stroke();
+  // tepadagi panjara (yarim doira naqsh)
+  g.lineWidth = 3;
+  for (let i = 0; i < 8; i++) { g.beginPath(); g.arc(w * (i + 0.5) / 8, h * 0.18, w / 18, Math.PI, 0); g.stroke(); }
+  g.beginPath(); g.moveTo(0, h * 0.18); g.lineTo(w, h * 0.18); g.stroke();
+  // tutqich
+  g.fillStyle = 'rgba(20,20,20,0.8)'; g.fillRect(w / 2 - 14, h * 0.55, 8, 22); g.fillRect(w / 2 + 6, h * 0.55, 8, 22);
+});
+
+// Poydevor tasmasi: to'q kulrang tosh / sement
+export const plinth = () => canvasTex(128, 64, (g, w, h) => {
+  noise(g, w, h, '#77726a', 0.25, 1500, 2);
+  g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, 0, w, 3);
+});
+
+// Tunuka tom (to'lqinli list). u — eves bo'ylab, v — nishab bo'ylab. 1 tile = 2 m
+export const roofMetal = () => canvasTex(128, 128, (g, w, h) => {
+  g.fillStyle = '#dcdcdc'; g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 8) {
+    const gr = g.createLinearGradient(x, 0, x + 8, 0);
+    gr.addColorStop(0, 'rgba(0,0,0,0.25)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.25)'); gr.addColorStop(1, 'rgba(0,0,0,0.25)');
+    g.fillStyle = gr; g.fillRect(x, 0, 8, h);
+  }
+  g.fillStyle = 'rgba(0,0,0,0.2)'; g.fillRect(0, h / 2, w, 2);
+  for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(120,80,40,${Math.random() * 0.08})`; g.fillRect(Math.random() * w, Math.random() * h, 6, 6); }
+});
+
+// eski nom (boshqa joylarda ishlatilishi mumkin)
+export const facade = housePlaster;
 
 export const roof = () => canvasTex(128, 128, (g, w, h) => noise(g, w, h, '#8c8378', 0.25, 3000, 3));
 

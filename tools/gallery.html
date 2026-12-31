@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <title>Modellar galereyasi</title>
+  <style>
+    body{margin:0;font:12px system-ui;background:#1a1f26;color:#ccc}
+    #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px;padding:8px}
+    .c{background:#232a33;border-radius:8px;overflow:hidden;text-align:center}
+    .c img{width:100%;aspect-ratio:1;display:block;background:#2c3540}
+    .c span{display:block;padding:4px}
+    h3{margin:12px 10px 0}
+  </style>
+</head>
+<body>
+  <div id="out"></div>
+  <script type="module">
+    // Har bir modelni bitta renderer bilan rasmga olib, galereya qiladi (?set=houses|street|people|kenney/roads|kenney/commercial|cars|nature)
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+    import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+    const SETS = import.meta.glob('/public/models/**/*.glb', { query: '?url', import: 'default' });
+    const want = new URLSearchParams(location.search).get('set');
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    r.setSize(256, 256);
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    const cam = new THREE.PerspectiveCamera(35, 1, 0.01, 1000);
+    const groups = {};
+    for (const p of Object.keys(SETS)) {
+      const g = p.replace('/public/models/', '').replace(/\/[^/]+$/, '');
+      if (want && g !== want) continue;
+      (groups[g] ||= []).push(p);
+    }
+    for (const [g, files] of Object.entries(groups)) {
+      const h = document.createElement('h3'); h.textContent = `${g} (${files.length})`;
+      const grid = document.createElement('div'); grid.id = 'grid';
+      document.getElementById('out').append(h, grid);
+      for (const f of files.sort()) {
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x2c3540);
+        const sun = new THREE.DirectionalLight(0xffffff, 2); sun.position.set(3, 5, 4);
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 2), sun);
+        const card = document.createElement('div'); card.className = 'c';
+        const img = document.createElement('img');
+        const label = document.createElement('span'); label.textContent = f.split('/').pop().replace('.glb', '');
+        card.append(img, label); grid.append(card);
+        try {
+          const gl = await loader.loadAsync(f.replace('/public', ''));
+          const m = gl.scene; scene.add(m);
+          const box = new THREE.Box3().setFromObject(m), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+          const d = Math.max(size.x, size.y, size.z) * 1.9;
+          cam.position.set(c.x + d * 0.7, c.y + d * 0.45, c.z + d * 0.7); cam.lookAt(c);
+          r.render(scene, cam);
+          img.src = r.domElement.toDataURL();
+          const n = gl.animations.length;
+          label.textContent += ` · ${size.y.toFixed(1)} m` + (n ? ` · ${n} anim: ${gl.animations.map((a) => a.name).join(', ')}` : '');
+        } catch (e) { label.textContent += ' ✗ ' + e.message; }
+      }
+    }
+  </script>
+</body>
+</html>
